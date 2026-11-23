@@ -82,12 +82,32 @@ class _GroupSongs extends StatelessWidget {
   );
 }
 
+class GroupNameSortButton extends StatelessWidget {
+  const GroupNameSortButton({
+    required this.descending,
+    required this.onPressed,
+    super.key,
+  });
+
+  final bool descending;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+    onPressed: onPressed,
+    icon: Icon(
+      descending ? Icons.arrow_downward : Icons.arrow_upward,
+      size: 16,
+    ),
+    label: Text(descending ? '名称降序' : '名称升序'),
+  );
+}
+
 /// A compact, consistently ordered list for library groups.
 class GroupList<T> extends StatefulWidget {
   const GroupList({
     required this.storageKey,
-    required this.descending,
-    required this.onSort,
+    required this.sortButton,
     required this.items,
     required this.nameOf,
     required this.searchHint,
@@ -100,8 +120,7 @@ class GroupList<T> extends StatefulWidget {
     super.key,
   });
   final String storageKey;
-  final bool descending;
-  final VoidCallback onSort;
+  final Widget sortButton;
   final List<T> items;
   final String Function(T) nameOf;
   final String searchHint;
@@ -145,18 +164,7 @@ class _GroupListState<T> extends State<GroupList<T>> {
           LibraryHeader(
             menuButton: widget.menuButton,
             heading: heading,
-            actions: [
-              TextButton.icon(
-                onPressed: widget.onSort,
-                icon: Icon(
-                  widget.descending ? Icons.arrow_downward : Icons.arrow_upward,
-                  size: 16,
-                ),
-                label: Text(widget.descending ? '名称降序' : '名称升序'),
-              ),
-              searchButton,
-              ?widget.trailing,
-            ],
+            actions: [widget.sortButton, searchButton, ?widget.trailing],
           ),
           Expanded(
             child: items.isEmpty
@@ -306,8 +314,10 @@ class _MetadataGroupsPageState extends State<MetadataGroupsPage> {
         ),
         storageKey: widget.albums ? 'albums-overview' : 'artists-overview',
         coverCache: widget.albums ? widget.library.documents.coverCache : null,
-        descending: descending,
-        onSort: () => setState(() => descending = !descending),
+        sortButton: GroupNameSortButton(
+          descending: descending,
+          onPressed: () => setState(() => descending = !descending),
+        ),
         items: keys,
         nameOf: (key) => key ?? unknown,
         searchHint: widget.albums ? '搜索专辑' : '搜索歌手',

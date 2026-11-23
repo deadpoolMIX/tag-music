@@ -7,9 +7,10 @@ import 'filter_rule.dart';
 import 'playlist_repository.dart';
 
 class TagSnapshot {
-  const TagSnapshot(this.tags, this.bySong);
+  const TagSnapshot(this.tags, this.bySong, this.byTag);
   final List<Tag> tags;
   final Map<String, Set<String>> bySong;
+  final Map<String, List<String>> byTag;
 }
 
 class TagRepository {
@@ -22,12 +23,21 @@ class TagRepository {
   Future<TagSnapshot> load() async {
     final tags = await db.select(db.tags).get();
     tags.sort((a, b) => a.nameKey.compareTo(b.nameKey));
-    final links = await db.select(db.songTags).get();
+    final links = await db
+        .customSelect(
+          'SELECT song_id, tag_id FROM song_tags ORDER BY added_at DESC, rowid DESC',
+          readsFrom: {db.songTags},
+        )
+        .get();
     final bySong = <String, Set<String>>{};
+    final byTag = <String, List<String>>{};
     for (final link in links) {
-      bySong.putIfAbsent(link.songId, () => <String>{}).add(link.tagId);
+      final song = link.read<String>('song_id');
+      final tag = link.read<String>('tag_id');
+      bySong.putIfAbsent(song, () => <String>{}).add(tag);
+      byTag.putIfAbsent(tag, () => <String>[]).add(song);
     }
-    return TagSnapshot(List.unmodifiable(tags), bySong);
+    return TagSnapshot(List.unmodifiable(tags), bySong, byTag);
   }
 
   Future<void> _checkName(String name, {String? exceptId}) async {
@@ -118,11 +128,12 @@ class TagRepository {
         db.tags,
       )..where((tag) => tag.id.isIn(changed))).get();
       if (existing.length != changed.length) throw StateError('标签不存在');
+      final addedAt = DateTime.now().microsecondsSinceEpoch;
       for (final tagId in add) {
         for (final songId in ids) {
           await db.customStatement(
-            'INSERT OR IGNORE INTO song_tags (song_id, tag_id) VALUES (?, ?)',
-            [songId, tagId],
+            'INSERT OR IGNORE INTO song_tags (song_id, tag_id, added_at) VALUES (?, ?, ?)',
+            [songId, tagId, addedAt],
           );
         }
       }

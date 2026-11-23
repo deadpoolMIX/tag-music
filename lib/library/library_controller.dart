@@ -129,6 +129,7 @@ class LibraryController extends ChangeNotifier {
       descending: reverse ?? filterPreferences.descending,
     );
     filterLoadError = null;
+    if (reset) filterQuery = '';
     _invalidateFilter();
     final preferences = filterPreferences;
     final revision = ++_filterWriteRevision;
@@ -149,6 +150,13 @@ class LibraryController extends ChangeNotifier {
       }
     }();
   }
+
+  Future<void> clearFilter() => updateFilter(
+    rule: FilterRule(),
+    order: LibrarySort.modified,
+    reverse: true,
+    reset: true,
+  );
 
   List<LibraryTrack> tracks = [];
   Map<String, int> _playCounts = {};
@@ -172,6 +180,7 @@ class LibraryController extends ChangeNotifier {
   List<LibraryRoot> roots = [];
   List<Tag> tags = [];
   Map<String, Set<String>> tagIdsBySong = {};
+  Map<String, List<String>> _songIdsByTag = {};
   Map<String, int> tagCounts = {};
   String query = '';
   LibrarySort sort = LibrarySort.modified;
@@ -370,7 +379,6 @@ class LibraryController extends ChangeNotifier {
     await playlistsStore.ensureFavorites();
     await reload();
     await _loadPlayCounts();
-    await _loadFilter();
   }
 
   Future<void> _loadFilter() async {
@@ -698,9 +706,9 @@ class LibraryController extends ChangeNotifier {
   int countForTag(String tagId) => tagCounts[tagId] ?? 0;
 
   List<LibraryTrack> tracksForTag(String tagId) => List.unmodifiable(
-    availableTracks.where(
-      (track) => tagIdsBySong[track.song.id]?.contains(tagId) == true,
-    ),
+    (_songIdsByTag[tagId] ?? const <String>[])
+        .map((id) => _availableTracksById[id])
+        .nonNulls,
   );
 
   Future<void> reloadTags({bool withPlaylists = false}) async {
@@ -708,6 +716,7 @@ class LibraryController extends ChangeNotifier {
     final saved = withPlaylists ? await playlistsStore.load() : null;
     tags = snapshot.tags;
     tagIdsBySong = snapshot.bySong;
+    _songIdsByTag = snapshot.byTag;
     tagCounts = _countTags(snapshot.bySong);
     if (saved != null) {
       playlists = saved.playlists;
@@ -799,6 +808,7 @@ class LibraryController extends ChangeNotifier {
     _visibleCache = null;
     tags = tagSnapshot.tags;
     tagIdsBySong = tagSnapshot.bySong;
+    _songIdsByTag = tagSnapshot.byTag;
     tagCounts = _countTags(tagSnapshot.bySong);
     playlists = playlistSnapshot.playlists;
     playlistSongIds = playlistSnapshot.songIds;

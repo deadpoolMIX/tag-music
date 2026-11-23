@@ -849,10 +849,21 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       ),
                     ),
                   if (playback?.documents.android == true) ...[
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('与其他媒体同时播放'),
+                      subtitle: const Text('开启后，其他应用播放媒体时音乐继续播放'),
+                      value: playback!.mixWithOtherMedia,
+                      onChanged: _saving
+                          ? null
+                          : (enabled) => _save(
+                              () => playback.setMixWithOtherMedia(enabled),
+                            ),
+                    ),
                     Align(
                       alignment: AlignmentDirectional.centerStart,
                       child: TextButton.icon(
-                        onPressed: playback!.openNotificationSettings,
+                        onPressed: playback.openNotificationSettings,
                         icon: const Icon(Icons.notifications_outlined),
                         label: const Text('播放通知设置'),
                       ),

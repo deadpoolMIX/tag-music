@@ -25,6 +25,9 @@ class QueuePlayer extends TransitionPlayer {
     state = PlayerState();
   }
   @override
+  PlatformPlayer? get platform => null;
+
+  @override
   QueueStreams get stream => _stream;
   final _stream = QueueStreams();
   final opens = <String>[];
@@ -66,6 +69,10 @@ class QueuePlayer extends TransitionPlayer {
 
 class QueueDocuments extends TransitionDocuments {
   QueueDocuments() : super(android: true);
+  @override
+  Future<List<String>> roots() async => [];
+  @override
+  Future<bool> notificationsEnabled() async => true;
   int peakDescriptors = 0;
   final openedUris = <String>[];
   @override
@@ -87,6 +94,26 @@ class DeniedSession implements AudioSession {
   }
 }
 
+class InterruptibleSession extends DeniedSession {
+  final events = StreamController<AudioInterruptionEvent>.broadcast(sync: true);
+  final requests = <bool>[];
+
+  @override
+  Stream<AudioInterruptionEvent> get interruptionEventStream => events.stream;
+
+  @override
+  Future<void> configure(AudioSessionConfiguration configuration) async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    if (invocation.memberName == #setActive) {
+      requests.add(invocation.positionalArguments.single as bool);
+      return Future<bool>.value(true);
+    }
+    return super.noSuchMethod(invocation);
+  }
+}
+
 void main() {
   late QueuePlayer player;
   late QueueDocuments documents;
@@ -101,6 +128,42 @@ void main() {
 
   // A serialized no-op waits for already-delivered engine callbacks.
   Future<void> drain() => controller.setMode(controller.queue.mode);
+
+  test(
+    'temporary audio interruption resumes only a pending play intent',
+    () async {
+      final audio = InterruptibleSession();
+      addTearDown(audio.events.close);
+      controller.session = audio;
+      await controller.initialize();
+      await controller.playSongs([song('A')], 0);
+
+      final loss = AudioInterruptionEvent(true, AudioInterruptionType.pause);
+      final gain = AudioInterruptionEvent(false, AudioInterruptionType.pause);
+      audio.events.add(loss);
+      await drain();
+      expect(controller.playing, isFalse);
+      expect(audio.requests, [true]);
+      audio.events.add(gain);
+      await drain();
+      expect(controller.playing, isTrue);
+      expect(audio.requests, [true]);
+
+      audio.events.add(loss);
+      await controller.pause();
+      audio.events.add(gain);
+      await drain();
+      expect(controller.playing, isFalse);
+
+      await controller.setMixWithOtherMedia(true);
+      await controller.play();
+      audio.events.add(loss);
+      await drain();
+      expect(controller.playing, isTrue);
+      expect(audio.requests, [true, false, false]);
+      expect(player.opens, hasLength(1));
+    },
+  );
 
   test(
     'a seek queued behind a track switch cannot target the new entry',

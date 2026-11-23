@@ -60,7 +60,7 @@ void main() {
           (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
             'user_version',
           ),
-          7,
+          8,
         );
       } finally {
         await db.close();
@@ -79,6 +79,41 @@ void main() {
         await reopened.close();
         await dir.delete(recursive: true);
       }
+    },
+  );
+
+  test(
+    'v7 tag links survive migration and sort behind new additions',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('tag-music-tag-v7-');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File('${dir.path}/library.sqlite');
+      final initial = LibraryDatabase(NativeDatabase(file));
+      await initial.select(initial.songTags).get();
+      await initial.close();
+
+      final old = sqlite.sqlite3.open(file.path);
+      try {
+        old.execute('ALTER TABLE song_tags DROP COLUMN added_at');
+        old.execute("INSERT INTO tags VALUES ('tag', 'Tag', 'tag')");
+        for (final id in ['old', 'new']) {
+          old.execute(
+            'INSERT INTO songs (id, identity, location, name) VALUES (?, ?, ?, ?)',
+            [id, id, '/$id.mp3', '$id.mp3'],
+          );
+        }
+        old.execute("INSERT INTO song_tags VALUES ('old', 'tag')");
+        old.execute('PRAGMA user_version = 7');
+      } finally {
+        old.close();
+      }
+
+      final db = LibraryDatabase(NativeDatabase(file));
+      addTearDown(db.close);
+      final tags = TagRepository(db);
+      expect((await db.select(db.songTags).get()).single.addedAt, isNull);
+      await tags.changeSongs('tag', ['new'], add: true);
+      expect((await tags.load()).byTag['tag'], ['new', 'old']);
     },
   );
 
@@ -102,10 +137,14 @@ void main() {
         await tags.changeSongs(id, ['one', 'two', 'one'], add: true);
         await tags.changeSongs(id, ['one'], add: true);
         expect((await db.select(db.songTags).get()).length, 2);
+        expect((await tags.load()).byTag[id], ['two', 'one']);
         await tags.rename(id, ' ROCK ');
         expect((await tags.load()).tags.single.name, 'ROCK');
         await tags.changeSongs(id, ['one'], add: false);
         expect((await tags.load()).bySong['one'], isNull);
+        await tags.changeSongs(id, ['one'], add: true);
+        expect((await tags.load()).byTag[id], ['one', 'two']);
+        await tags.changeSongs(id, ['one'], add: false);
         await expectLater(
           tags.changeSongs(id, ['one', 'missing'], add: true),
           throwsA(isA<Exception>()),

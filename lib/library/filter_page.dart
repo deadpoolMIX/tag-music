@@ -40,12 +40,7 @@ class FilterPage extends StatelessWidget {
       ),
     );
     if (confirmed == true) {
-      await library.updateFilter(
-        rule: FilterRule(),
-        order: LibrarySort.modified,
-        reverse: true,
-        reset: true,
-      );
+      await library.clearFilter();
     }
   }
 
@@ -89,6 +84,17 @@ class FilterPage extends StatelessWidget {
                     tracks: rows,
                     tooltip: '播放筛选结果',
                     enabled: enabled,
+                  ),
+                  IconButton(
+                    key: const ValueKey('clear-filter'),
+                    tooltip: '清除筛选',
+                    onPressed:
+                        enabled &&
+                            (preferences.rule.referencedIds.isNotEmpty ||
+                                library.filterQuery.isNotEmpty)
+                        ? library.clearFilter
+                        : null,
+                    icon: const Icon(Icons.filter_alt_off_outlined),
                   ),
                 ],
               ),

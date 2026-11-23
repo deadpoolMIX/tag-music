@@ -96,6 +96,25 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('header clears all active filter conditions', (tester) async {
+    await open(tester);
+    await tester.runAsync(
+      () => library.updateFilter(
+        rule: FilterRule(
+          allTagIds: [tags['A']!],
+          excludedTagIds: [tags['B']!],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(library.filtered, hasLength(1));
+    await tester.tap(find.byTooltip('清除筛选'));
+    await tester.pumpAndSettle();
+    expect(library.filterPreferences.rule.isEmpty, isTrue);
+    expect(library.filtered, hasLength(4));
+    await close(tester);
+  });
+
   testWidgets(
     'three boxes edit immediately; tag search, clearing and result search are independent',
     (tester) async {

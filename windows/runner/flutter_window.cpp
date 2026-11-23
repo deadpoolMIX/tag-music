@@ -108,12 +108,20 @@ void FlutterWindow::RegisterWindowControls() {
         const auto& method = call.method_name();
         if (method == "isMaximized") {
           result->Success(flutter::EncodableValue(IsZoomed(hwnd) != FALSE));
+        } else if (method == "isFullscreen") {
+          result->Success(flutter::EncodableValue(IsFullscreen()));
+        } else if (method == "toggleFullscreen") {
+          SetFullscreen(!IsFullscreen());
+          window_controls_->InvokeMethod(
+              "fullscreenChanged",
+              std::make_unique<flutter::EncodableValue>(IsFullscreen()));
+          result->Success();
         } else if (method == "drag") {
           // Let Windows run its normal title-bar move and snap behavior.
           POINT cursor;
           const int primary_button =
               GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON;
-          if ((GetAsyncKeyState(primary_button) & 0x8000) &&
+          if (!IsFullscreen() && (GetAsyncKeyState(primary_button) & 0x8000) &&
               GetCursorPos(&cursor)) {
             ReleaseCapture();
             PostMessage(hwnd, WM_NCLBUTTONDOWN, HTCAPTION,
@@ -125,6 +133,16 @@ void FlutterWindow::RegisterWindowControls() {
           if (method == "minimize") {
             command = SC_MINIMIZE;
           } else if (method == "toggleMaximize") {
+            if (IsFullscreen()) {
+              SetFullscreen(false);
+              window_controls_->InvokeMethod(
+                  "fullscreenChanged",
+                  std::make_unique<flutter::EncodableValue>(IsFullscreen()));
+              if (IsZoomed(hwnd)) {
+                result->Success();
+                return;
+              }
+            }
             command = IsZoomed(hwnd) ? SC_RESTORE : SC_MAXIMIZE;
           } else if (method == "close") {
             command = SC_CLOSE;
@@ -224,6 +242,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     return 0;
   }
   switch (message) {
+    case WM_SYSCOMMAND:
+      if (IsFullscreen() && ((wparam & 0xfff0) == SC_MOVE ||
+                             (wparam & 0xfff0) == SC_SIZE ||
+                             (wparam & 0xfff0) == SC_MAXIMIZE)) {
+        return 0;
+      }
+      break;
     case WM_CLOSE:
       if (!tray_icon_added_) {
         tray_icon_added_ = AddTrayIcon(hwnd);

@@ -15,6 +15,7 @@ class DesktopTitleBar extends StatefulWidget {
 class _DesktopTitleBarState extends State<DesktopTitleBar> {
   static const _window = MethodChannel('tag_music/window');
   bool _maximized = false;
+  bool _fullscreen = false;
 
   @override
   void initState() {
@@ -22,6 +23,9 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> {
     _window.setMethodCallHandler((call) async {
       if (call.method == 'maximizedChanged' && call.arguments is bool) {
         _updateMaximized(call.arguments as bool);
+      }
+      if (call.method == 'fullscreenChanged' && call.arguments is bool) {
+        _updateFullscreen(call.arguments as bool);
       }
     });
     unawaited(_readWindowState());
@@ -32,6 +36,9 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> {
       _updateMaximized(
         await _window.invokeMethod<bool>('isMaximized') ?? false,
       );
+      _updateFullscreen(
+        await _window.invokeMethod<bool>('isFullscreen') ?? false,
+      );
     } on MissingPluginException {
       // The Flutter view can be hosted without the Windows runner.
     }
@@ -40,6 +47,12 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> {
   void _updateMaximized(bool maximized) {
     if (mounted && maximized != _maximized) {
       setState(() => _maximized = maximized);
+    }
+  }
+
+  void _updateFullscreen(bool fullscreen) {
+    if (mounted && fullscreen != _fullscreen) {
+      setState(() => _fullscreen = fullscreen);
     }
   }
 
@@ -64,8 +77,10 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> {
             Expanded(
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onPanStart: (_) => _command('drag'),
-                onDoubleTap: () => _command('toggleMaximize'),
+                onPanStart: _fullscreen ? null : (_) => _command('drag'),
+                onDoubleTap: _fullscreen
+                    ? null
+                    : () => _command('toggleMaximize'),
                 child: Padding(
                   padding: const EdgeInsetsDirectional.only(start: 13),
                   child: Row(
@@ -89,6 +104,11 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> {
                   ),
                 ),
               ),
+            ),
+            _windowButton(
+              _fullscreen ? '退出全屏' : '全屏',
+              _fullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
+              'toggleFullscreen',
             ),
             _windowButton('最小化', Icons.remove_rounded, 'minimize'),
             _windowButton(

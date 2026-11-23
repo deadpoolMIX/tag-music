@@ -34,6 +34,12 @@ class PreferencesSettingsStore implements SettingsStore {
 
   Future<void> writeDesktopScale(int value) =>
       _preferences.setInt('settings.v1.desktopScale', value);
+
+  Future<bool?> readMixWithOtherMedia() =>
+      _preferences.getBool('settings.v1.mixWithOtherMedia');
+
+  Future<void> writeMixWithOtherMedia(bool value) =>
+      _preferences.setBool('settings.v1.mixWithOtherMedia', value);
 }
 
 enum ThemeColor {

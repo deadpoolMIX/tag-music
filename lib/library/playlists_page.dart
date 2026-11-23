@@ -273,8 +273,10 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
         icon: const Icon(Icons.playlist_add),
       ),
       storageKey: 'playlist-overview',
-      descending: descending,
-      onSort: () => setState(() => descending = !descending),
+      sortButton: GroupNameSortButton(
+        descending: descending,
+        onPressed: () => setState(() => descending = !descending),
+      ),
       items: lists,
       nameOf: (list) => list.name,
       searchHint: '搜索歌单',

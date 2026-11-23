@@ -40,7 +40,8 @@ int Scale(int source, double scale_factor) {
 }
 
 LRESULT ResizeHitTest(HWND window, LPARAM lparam) {
-  if (IsZoomed(window)) {
+  if (IsZoomed(window) ||
+      !(GetWindowLongPtr(window, GWL_STYLE) & WS_THICKFRAME)) {
     return HTCLIENT;
   }
 
@@ -195,6 +196,50 @@ bool Win32Window::Create(const std::wstring& title,
   return OnCreate();
 }
 
+bool Win32Window::SetFullscreen(bool fullscreen) {
+  if (fullscreen == fullscreen_) {
+    return true;
+  }
+  const HWND window = GetHandle();
+  constexpr UINT frame_flags = SWP_NOOWNERZORDER | SWP_FRAMECHANGED;
+  if (fullscreen) {
+    MONITORINFO monitor = {};
+    monitor.cbSize = sizeof(monitor);
+    windowed_placement_.length = sizeof(windowed_placement_);
+    if (!GetMonitorInfo(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST),
+                        &monitor) ||
+        !GetWindowPlacement(window, &windowed_placement_)) {
+      return false;
+    }
+    windowed_style_ = GetWindowLongPtr(window, GWL_STYLE);
+    if (IsZoomed(window)) {
+      ShowWindow(window, SW_RESTORE);
+    }
+    fullscreen_ = true;
+    SetWindowLongPtr(window, GWL_STYLE,
+                     GetWindowLongPtr(window, GWL_STYLE) & ~WS_THICKFRAME);
+    const RECT& bounds = monitor.rcMonitor;
+    if (SetWindowPos(window, HWND_TOP, bounds.left, bounds.top,
+                     bounds.right - bounds.left, bounds.bottom - bounds.top,
+                     frame_flags)) {
+      return true;
+    }
+    SetFullscreen(false);
+    return false;
+  }
+
+  fullscreen_ = false;
+  // Keep live visibility and minimized state flags out of the saved style.
+  const auto style = GetWindowLongPtr(window, GWL_STYLE);
+  SetWindowLongPtr(window, GWL_STYLE,
+                   style | (windowed_style_ & WS_THICKFRAME));
+  const BOOL restored = SetWindowPlacement(window, &windowed_placement_);
+  SetWindowPos(window, nullptr, 0, 0, 0, 0,
+               frame_flags | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER |
+                   SWP_NOACTIVATE);
+  return restored != FALSE;
+}
+
 bool Win32Window::Show() {
   return ShowWindow(window_handle_, SW_SHOWNORMAL);
 }
@@ -217,7 +262,7 @@ LRESULT CALLBACK Win32Window::WndProc(HWND const window,
       // Make the complete frame client-owned and omit the system caption.
       RECT* client = wparam ? &reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam)->rgrc[0]
                             : reinterpret_cast<RECT*>(lparam);
-      if (IsZoomed(window)) {
+      if (IsZoomed(window) && !that->IsFullscreen()) {
         MONITORINFO monitor = {};
         monitor.cbSize = sizeof(monitor);
         RECT visible;
@@ -252,7 +297,24 @@ Win32Window::MessageHandler(HWND hwnd,
       }
       return 0;
 
+    case WM_DISPLAYCHANGE:
+      if (fullscreen_ && !IsIconic(hwnd)) {
+        MONITORINFO monitor = {};
+        monitor.cbSize = sizeof(monitor);
+        if (GetMonitorInfo(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST),
+                           &monitor)) {
+          const RECT& bounds = monitor.rcMonitor;
+          SetWindowPos(hwnd, nullptr, bounds.left, bounds.top,
+                       bounds.right - bounds.left, bounds.bottom - bounds.top,
+                       SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+      }
+      break;
+
     case WM_DPICHANGED: {
+      if (fullscreen_) {
+        return 0;
+      }
       auto newRectSize = reinterpret_cast<RECT*>(lparam);
       LONG newWidth = newRectSize->right - newRectSize->left;
       LONG newHeight = newRectSize->bottom - newRectSize->top;

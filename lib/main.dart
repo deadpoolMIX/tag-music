@@ -21,12 +21,12 @@ Future<PlaybackController> initializePlayback({
   PreferencesSettingsStore? settings,
 }) async {
   MediaKit.ensureInitialized();
+  final store = settings ?? PreferencesSettingsStore();
   final controller = PlaybackController(
     Player(),
     DocumentAccess(),
-    volumeStore: Platform.isWindows
-        ? settings ?? PreferencesSettingsStore()
-        : null,
+    volumeStore: Platform.isWindows ? store : null,
+    audioSettings: Platform.isAndroid ? store : null,
   );
   if (Platform.isAndroid) {
     await AudioService.init(

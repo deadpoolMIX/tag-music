@@ -8,6 +8,7 @@ import '../playback/playback_controller.dart';
 import 'group_pages.dart';
 import 'library_header.dart';
 import 'song_list.dart';
+import 'song_sort.dart';
 import 'tag_picker.dart';
 
 Future<void> _run(BuildContext context, Future<void> Function() action) async {
@@ -119,10 +120,13 @@ class TagsPage extends StatefulWidget {
   State<TagsPage> createState() => _TagsPageState();
 }
 
+enum _TagSort { name, songCount }
+
 class _TagsPageState extends State<TagsPage> {
   LibraryController get library => widget.library;
   String? openedId;
-  bool descending = false;
+  _TagSort _order = _TagSort.songCount;
+  bool _descending = true;
 
   void _openTag(String? id) {
     void show(String? next) {
@@ -215,9 +219,15 @@ class _TagsPageState extends State<TagsPage> {
       }
       final tags = [...library.tags]
         ..sort((a, b) {
-          final c = a.name.toLowerCase().compareTo(b.name.toLowerCase());
-          final stable = c != 0 ? c : a.name.compareTo(b.name);
-          return descending ? -stable : stable;
+          final byName = a.nameKey.compareTo(b.nameKey);
+          if (_order == _TagSort.name) {
+            return _descending ? -byName : byName;
+          }
+          final byCount = library
+              .countForTag(a.id)
+              .compareTo(library.countForTag(b.id));
+          if (byCount == 0) return byName;
+          return _descending ? -byCount : byCount;
         });
       return GroupList(
         menuButton: widget.menuButton,
@@ -228,8 +238,17 @@ class _TagsPageState extends State<TagsPage> {
           icon: const Icon(Icons.add),
         ),
         storageKey: 'tags-overview',
-        descending: descending,
-        onSort: () => setState(() => descending = !descending),
+        sortButton: LibrarySortButton<_TagSort>(
+          label: '标签排序',
+          order: _order,
+          descending: _descending,
+          onChanged: (order, descending) => setState(() {
+            _order = order;
+            _descending = descending;
+          }),
+          options: const [(_TagSort.name, '名称'), (_TagSort.songCount, '歌曲数量')],
+          isCount: (order) => order == _TagSort.songCount,
+        ),
         items: tags,
         nameOf: (tag) => tag.name,
         searchHint: '搜索标签',
@@ -239,7 +258,7 @@ class _TagsPageState extends State<TagsPage> {
             key: ValueKey('tag-${tag.id}'),
             leading: const Icon(Icons.sell_outlined),
             title: Text(tag.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-            subtitle: Text('${library.tracksForTag(tag.id).length} 首'),
+            subtitle: Text('${library.countForTag(tag.id)} 首'),
             onTap: () => _openTag(tag.id),
             trailing: PopupMenuButton<String>(
               tooltip: '标签操作',

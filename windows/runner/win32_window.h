@@ -56,6 +56,8 @@ class Win32Window {
   RECT GetClientArea();
 
  protected:
+  bool IsFullscreen() const { return fullscreen_; }
+  bool SetFullscreen(bool fullscreen);
   // Processes and route salient window messages for mouse handling,
   // size change and DPI. Delegates handling of these to member overloads that
   // inheriting classes can handle.
@@ -91,6 +93,9 @@ class Win32Window {
   static void UpdateTheme(HWND const window);
 
   bool quit_on_close_ = false;
+  bool fullscreen_ = false;
+  LONG_PTR windowed_style_ = 0;
+  WINDOWPLACEMENT windowed_placement_ = {};
 
   // window handle for top level window.
   HWND window_handle_ = nullptr;

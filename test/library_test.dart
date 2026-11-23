@@ -389,7 +389,7 @@ void main() {
     }
   });
 
-  test('schema v6 matches checked-in SQLite DDL baseline', () async {
+  test('schema v8 matches checked-in SQLite DDL baseline', () async {
     final rows = await library.db
         .customSelect(
           "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY type, name",
@@ -404,7 +404,7 @@ void main() {
       await File(output)
           .writeAsString(const JsonEncoder.withIndent('  ').convert(schema));
     }
-    final baseline = File('docs/database-schema/v6.json');
+    final baseline = File('docs/database-schema/v8.json');
     if (await baseline.exists()) {
       expect(
         schema,

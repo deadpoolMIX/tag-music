@@ -12,6 +12,53 @@ import 'library_page_test.dart' as helper show SnapshotController;
 import 'library_test.dart' show FakeDocuments, entry;
 
 void main() {
+  testWidgets('tags sort by count by default and offer the sort sheet', (
+    tester,
+  ) async {
+    final library = LibraryController(
+      LibraryDatabase(NativeDatabase.memory()),
+      FakeDocuments()..files['root'] = [entry('曲目')],
+    );
+    await tester.runAsync(() async {
+      await library.initialize();
+      await library.scan();
+      await library.createTag('A');
+      await library.createTag('B');
+      await library.changeSongTags(library.tags.last.id, [
+        library.tracks.single.song.id,
+      ], add: true);
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: TagsPage(library: library)),
+      ),
+    );
+    expect(
+      tester.getTopLeft(find.text('B')).dy,
+      lessThan(tester.getTopLeft(find.text('A')).dy),
+    );
+
+    await tester.tap(find.byTooltip('标签排序'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(
+      tester.widget<ListTile>(find.widgetWithText(ListTile, '歌曲数量')).selected,
+      isTrue,
+    );
+    await tester.tap(find.text('名称'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('升序'));
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(find.byType(BottomSheet))).pop();
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text('A')).dy,
+      lessThan(tester.getTopLeft(find.text('B')).dy),
+    );
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(library.shutdown);
+  });
+
   testWidgets('create, rename and confirmed deletion work on tags page', (
     tester,
   ) async {

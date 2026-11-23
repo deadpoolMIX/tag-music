@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 
@@ -89,7 +90,13 @@ SyncData remapSyncData(
   for (final entry in data['songTags'].values) {
     final song = songId(entry['songId'] as String);
     final tag = tagId(entry['tagId'] as String);
-    result['songTags'][syncLink(song, tag)] = {'songId': song, 'tagId': tag};
+    final link = syncLink(song, tag);
+    final addedAt = _latestTagAddition(entry, result['songTags'][link]);
+    result['songTags'][link] = {
+      'songId': song,
+      'tagId': tag,
+      'addedAt': ?addedAt,
+    };
   }
   for (final entry in data['playlists'].entries) {
     final id = playlists[entry.key] ?? entry.key;
@@ -108,6 +115,12 @@ SyncData remapSyncData(
   );
   result['settings'].addAll(data['settings']);
   return result;
+}
+
+int? _latestTagAddition(SyncRow? first, SyncRow? second) {
+  final a = first?['addedAt'] as int?;
+  final b = second?['addedAt'] as int?;
+  return a == null ? b : (b == null ? a : max(a, b));
 }
 
 ({SyncData data, Set<String> conflicts}) mergeSyncData(
@@ -179,12 +192,7 @@ SyncData remapSyncData(
     return {...attrs, 'members': combined};
   }
 
-  final labels = {
-    'tags': '标签',
-    'songTags': '歌曲标签',
-    'filters': '筛选规则',
-    'settings': '设置',
-  };
+  final labels = {'tags': '标签', 'filters': '筛选规则', 'settings': '设置'};
   for (final section in syncSections) {
     for (final id in {
       ...base[section].keys,
@@ -197,6 +205,13 @@ SyncData remapSyncData(
       final SyncRow? row;
       if (section == 'tracks') {
         row = left ?? right ?? old;
+      } else if (section == 'songTags') {
+        // Membership still merges as a boolean. Older peers omit the time.
+        final keep = old == null
+            ? (left != null || right != null)
+            : (left != null && right != null);
+        final addedAt = _latestTagAddition(left, right) ?? old?['addedAt'];
+        row = keep ? {...(left ?? right)!, 'addedAt': ?addedAt} : null;
       } else if (section == 'playlists') {
         row = mergePlaylist(old, left, right);
       } else {

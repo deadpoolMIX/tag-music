@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
 
@@ -34,9 +35,9 @@ class PlaybackController extends ChangeNotifier {
     PlaybackQueue? playbackQueue,
     Duration Function()? sleepClock,
     SleepSchedule? sleepSchedule,
-    PreferencesSettingsStore? volumeStore,
-  }) : _volumeStore = volumeStore,
-       queue = playbackQueue ?? PlaybackQueue() {
+    this._volumeStore,
+    this._audioSettings,
+  }) : queue = playbackQueue ?? PlaybackQueue() {
     sleep = SleepCountdown(
       clock: sleepClock ?? (() => _sleepWatch.elapsed),
       schedule: sleepSchedule ?? scheduleSleepWakeup,
@@ -191,6 +192,12 @@ class PlaybackController extends ChangeNotifier {
 
   final Player player;
   final PreferencesSettingsStore? _volumeStore;
+  final PreferencesSettingsStore? _audioSettings;
+  static const _deviceAudio = MethodChannel('app.tagmusic.player/device_audio');
+  bool _mixWithOtherMedia = false;
+  bool get mixWithOtherMedia => _mixWithOtherMedia;
+  AudioInterruptionType? _interruption;
+  Timer? _mediaIdleCheck;
   double? _volume;
   double get volume => _volume ?? player.state.volume;
   final DocumentAccess documents;
@@ -316,21 +323,96 @@ class PlaybackController extends ChangeNotifier {
         debugPrint('无法恢复 Windows 播放音量：$error');
       }
     }
-    if (Platform.isAndroid) {
-      session = await AudioSession.instance;
-      await session!.configure(const AudioSessionConfiguration.music());
+    if (Platform.isAndroid || session != null) {
+      try {
+        _mixWithOtherMedia =
+            await _audioSettings?.readMixWithOtherMedia() ?? false;
+      } catch (error) {
+        debugPrint('无法读取同时播放设置：$error');
+      }
+      session ??= await AudioSession.instance;
+      await session!.configure(
+        const AudioSessionConfiguration.music().copyWith(
+          androidWillPauseWhenDucked: true,
+        ),
+      );
       _subscriptions.add(
         session!.interruptionEventStream.listen((event) {
-          if (event.begin) unawaited(pause());
+          unawaited(_serial(() => _handleInterruption(event)));
         }),
       );
-      _subscriptions.add(
-        session!.becomingNoisyEventStream.listen((_) => unawaited(pause())),
-      );
+    }
+    if (Platform.isAndroid) {
+      _deviceAudio.setMethodCallHandler((call) async {
+        if (call.method == 'becomingNoisy') await pause();
+      });
     }
     roots = await documents.roots();
     await refreshNotificationPermission();
     _publish();
+  }
+
+  Future<void> setMixWithOtherMedia(bool enabled) async {
+    await _audioSettings?.writeMixWithOtherMedia(enabled);
+    await _serial(() async {
+      if (_mixWithOtherMedia == enabled) return;
+      _mixWithOtherMedia = enabled;
+      if (enabled) {
+        await session?.setActive(false);
+        if (_interruption != null &&
+            _playIntent &&
+            !await _sleepBlocksSwitch()) {
+          await _play();
+        }
+      } else if (playing && !await _requestAudioFocus()) {
+        await _pause();
+        throw _AudioFocusDenied();
+      }
+    });
+  }
+
+  Future<void> _handleInterruption(AudioInterruptionEvent event) async {
+    if (_mixWithOtherMedia || !_playIntent || _playbackFailed) return;
+    if (event.begin) {
+      if (!playing && _interruption == null) return;
+      _interruption = event.type;
+      await player.pause();
+      if (event.type == AudioInterruptionType.unknown) _checkForMediaIdle();
+    } else if (_interruption != null &&
+        _interruption != AudioInterruptionType.unknown &&
+        !await _sleepBlocksSwitch()) {
+      await _play(requestFocus: false);
+    }
+  }
+
+  void _checkForMediaIdle() {
+    _mediaIdleCheck?.cancel();
+    // A permanent loss has no gain callback. Wait for the other app's
+    // media to go quiet before attempting to request focus again.
+    late final Timer check;
+    check = Timer(const Duration(seconds: 2), () {
+      unawaited(
+        _serial(() async {
+          if (_mediaIdleCheck != check || !_playIntent || _playbackFailed) {
+            return;
+          }
+          if (await _sleepBlocksSwitch()) return;
+          final busy = await _deviceAudio.invokeMethod<bool>('isMediaActive');
+          if (busy != false || !await _requestAudioFocus()) {
+            _checkForMediaIdle();
+            return;
+          }
+          await _play(requestFocus: false);
+        }),
+      );
+    });
+    _mediaIdleCheck = check;
+  }
+
+  void _clearInterruption() {
+    _interruption = null;
+    _mediaIdleCheck?.cancel();
+    _mediaIdleCheck = null;
   }
 
   Future<void> setVolume(double volume, {bool save = true}) =>
@@ -596,6 +678,9 @@ class PlaybackController extends ChangeNotifier {
   }
 
   Future<void> _unload() async {
+    final interrupted = _interruption != null;
+    _clearInterruption();
+    if (interrupted) await session?.setActive(false);
     await player.stop();
     final fd = _playbackFd;
     if (fd != null) {
@@ -607,8 +692,20 @@ class PlaybackController extends ChangeNotifier {
     }
   }
 
-  Future<void> _play() async {
-    if (session != null && !await session!.setActive(true)) {
+  Future<bool> _requestAudioFocus() async {
+    if (_mixWithOtherMedia || session == null) return true;
+    if (await session!.setActive(true)) return true;
+    // Clear the plugin's cached request so a subsequent retry really asks.
+    await session!.setActive(false);
+    return false;
+  }
+
+  Future<void> _play({bool requestFocus = true}) async {
+    final reclaimFocus =
+        requestFocus && !_mixWithOtherMedia && _interruption != null;
+    _clearInterruption();
+    if (reclaimFocus) await session?.setActive(false);
+    if (requestFocus && !await _requestAudioFocus()) {
       _playIntent = false;
       throw _AudioFocusDenied();
     }
@@ -643,6 +740,7 @@ class PlaybackController extends ChangeNotifier {
   }
 
   Future<void> _pause() async {
+    _clearInterruption();
     _playIntent = false;
     await player.pause();
     await session?.setActive(false);
@@ -716,6 +814,7 @@ class PlaybackController extends ChangeNotifier {
   Future<void> shutdown() async {
     await _pending;
     _closed = true;
+    if (Platform.isAndroid) _deviceAudio.setMethodCallHandler(null);
     sleep.dispose();
     _sleepWatch.stop();
     lyrics.removeListener(_publish);

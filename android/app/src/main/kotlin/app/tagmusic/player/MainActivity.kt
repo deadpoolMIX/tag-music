@@ -9,6 +9,9 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        if (!flutterEngine.plugins.has(PlaybackAudioBridge::class.java)) {
+            flutterEngine.plugins.add(PlaybackAudioBridge())
+        }
         documents = DocumentBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         songEditor = SongEditorBridge(this, flutterEngine.dartExecutor.binaryMessenger)
     }

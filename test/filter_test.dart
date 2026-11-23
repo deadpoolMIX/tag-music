@@ -160,7 +160,7 @@ void main() {
           expect(
             (await db.customSelect('PRAGMA user_version').getSingle())
                 .read<int>('user_version'),
-            7,
+            8,
           );
           final repository = FilterRepository(db);
           expect((await repository.load()).rule.isEmpty, isTrue);
@@ -267,7 +267,7 @@ void main() {
     }
   });
 
-  test('controller restores rule and sort after reopening but leaves result search empty', () async {
+  test('clear and reopening remove the active filter and its search', () async {
     final dir = await Directory.systemTemp.createTemp('filter-reopen-');
     final file = File('${dir.path}/library.sqlite');
     final access = FakeDocuments()..files['root'] = [entry('甲'), entry('乙')];
@@ -289,17 +289,20 @@ void main() {
         reverse: true,
       );
       library.searchFilter('temporary search');
+      await library.clearFilter();
+      expect(library.filterPreferences.rule.isEmpty, isTrue);
+      expect(library.filterQuery, isEmpty);
+      expect(library.filtered.length, 2);
+      await library.updateFilter(rule: FilterRule(anyTagIds: [tag]));
       await library.shutdown();
       library = LibraryController(
         LibraryDatabase(NativeDatabase(file)),
         access,
       );
       await library.initialize();
-      expect(library.filterPreferences.rule.anyTagIds, {tag});
-      expect(library.filterPreferences.sort, LibrarySort.album);
-      expect(library.filterPreferences.descending, isTrue);
+      expect(library.filterPreferences.rule.isEmpty, isTrue);
       expect(library.filterQuery, isEmpty);
-      expect(library.filtered.length, 1);
+      expect(library.filtered.length, 2);
     } finally {
       await library.shutdown();
       await dir.delete(recursive: true);
@@ -373,7 +376,7 @@ void main() {
     },
   );
 
-  test('unknown stored rule is preserved and blocks results until explicit reset', () async {
+  test('unknown stored rule only blocks results after explicit reload', () async {
     final db = LibraryDatabase(NativeDatabase.memory());
     await db.customStatement(
       "INSERT INTO current_filters(id,rule_json) VALUES (1,'{\"version\":99}')",
@@ -381,6 +384,8 @@ void main() {
     final library = LibraryController(db, FakeDocuments());
     try {
       await library.initialize();
+      expect(library.filterLoadError, isNull);
+      await library.syncLibrary(() async {});
       expect(library.filterLoadError, isNotNull);
       expect(library.filtered, isEmpty);
       await library.updateFilter(rule: FilterRule());

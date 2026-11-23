@@ -1968,8 +1968,19 @@ class $SongTagsTable extends SongTags with TableInfo<$SongTagsTable, SongTag> {
       'REFERENCES tags (id) ON DELETE CASCADE',
     ),
   );
+  static const VerificationMeta _addedAtMeta = const VerificationMeta(
+    'addedAt',
+  );
   @override
-  List<GeneratedColumn> get $columns => [songId, tagId];
+  late final GeneratedColumn<int> addedAt = GeneratedColumn<int>(
+    'added_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [songId, tagId, addedAt];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -1998,6 +2009,12 @@ class $SongTagsTable extends SongTags with TableInfo<$SongTagsTable, SongTag> {
     } else if (isInserting) {
       context.missing(_tagIdMeta);
     }
+    if (data.containsKey('added_at')) {
+      context.handle(
+        _addedAtMeta,
+        addedAt.isAcceptableOrUnknown(data['added_at']!, _addedAtMeta),
+      );
+    }
     return context;
   }
 
@@ -2015,6 +2032,10 @@ class $SongTagsTable extends SongTags with TableInfo<$SongTagsTable, SongTag> {
         DriftSqlType.string,
         data['${effectivePrefix}tag_id'],
       )!,
+      addedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}added_at'],
+      ),
     );
   }
 
@@ -2027,17 +2048,27 @@ class $SongTagsTable extends SongTags with TableInfo<$SongTagsTable, SongTag> {
 class SongTag extends DataClass implements Insertable<SongTag> {
   final String songId;
   final String tagId;
-  const SongTag({required this.songId, required this.tagId});
+  final int? addedAt;
+  const SongTag({required this.songId, required this.tagId, this.addedAt});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['song_id'] = Variable<String>(songId);
     map['tag_id'] = Variable<String>(tagId);
+    if (!nullToAbsent || addedAt != null) {
+      map['added_at'] = Variable<int>(addedAt);
+    }
     return map;
   }
 
   SongTagsCompanion toCompanion(bool nullToAbsent) {
-    return SongTagsCompanion(songId: Value(songId), tagId: Value(tagId));
+    return SongTagsCompanion(
+      songId: Value(songId),
+      tagId: Value(tagId),
+      addedAt: addedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(addedAt),
+    );
   }
 
   factory SongTag.fromJson(
@@ -2048,6 +2079,7 @@ class SongTag extends DataClass implements Insertable<SongTag> {
     return SongTag(
       songId: serializer.fromJson<String>(json['songId']),
       tagId: serializer.fromJson<String>(json['tagId']),
+      addedAt: serializer.fromJson<int?>(json['addedAt']),
     );
   }
   @override
@@ -2056,15 +2088,24 @@ class SongTag extends DataClass implements Insertable<SongTag> {
     return <String, dynamic>{
       'songId': serializer.toJson<String>(songId),
       'tagId': serializer.toJson<String>(tagId),
+      'addedAt': serializer.toJson<int?>(addedAt),
     };
   }
 
-  SongTag copyWith({String? songId, String? tagId}) =>
-      SongTag(songId: songId ?? this.songId, tagId: tagId ?? this.tagId);
+  SongTag copyWith({
+    String? songId,
+    String? tagId,
+    Value<int?> addedAt = const Value.absent(),
+  }) => SongTag(
+    songId: songId ?? this.songId,
+    tagId: tagId ?? this.tagId,
+    addedAt: addedAt.present ? addedAt.value : this.addedAt,
+  );
   SongTag copyWithCompanion(SongTagsCompanion data) {
     return SongTag(
       songId: data.songId.present ? data.songId.value : this.songId,
       tagId: data.tagId.present ? data.tagId.value : this.tagId,
+      addedAt: data.addedAt.present ? data.addedAt.value : this.addedAt,
     );
   }
 
@@ -2072,44 +2113,51 @@ class SongTag extends DataClass implements Insertable<SongTag> {
   String toString() {
     return (StringBuffer('SongTag(')
           ..write('songId: $songId, ')
-          ..write('tagId: $tagId')
+          ..write('tagId: $tagId, ')
+          ..write('addedAt: $addedAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(songId, tagId);
+  int get hashCode => Object.hash(songId, tagId, addedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is SongTag &&
           other.songId == this.songId &&
-          other.tagId == this.tagId);
+          other.tagId == this.tagId &&
+          other.addedAt == this.addedAt);
 }
 
 class SongTagsCompanion extends UpdateCompanion<SongTag> {
   final Value<String> songId;
   final Value<String> tagId;
+  final Value<int?> addedAt;
   final Value<int> rowid;
   const SongTagsCompanion({
     this.songId = const Value.absent(),
     this.tagId = const Value.absent(),
+    this.addedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   SongTagsCompanion.insert({
     required String songId,
     required String tagId,
+    this.addedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : songId = Value(songId),
        tagId = Value(tagId);
   static Insertable<SongTag> custom({
     Expression<String>? songId,
     Expression<String>? tagId,
+    Expression<int>? addedAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
       if (songId != null) 'song_id': songId,
       if (tagId != null) 'tag_id': tagId,
+      if (addedAt != null) 'added_at': addedAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2117,11 +2165,13 @@ class SongTagsCompanion extends UpdateCompanion<SongTag> {
   SongTagsCompanion copyWith({
     Value<String>? songId,
     Value<String>? tagId,
+    Value<int?>? addedAt,
     Value<int>? rowid,
   }) {
     return SongTagsCompanion(
       songId: songId ?? this.songId,
       tagId: tagId ?? this.tagId,
+      addedAt: addedAt ?? this.addedAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2135,6 +2185,9 @@ class SongTagsCompanion extends UpdateCompanion<SongTag> {
     if (tagId.present) {
       map['tag_id'] = Variable<String>(tagId.value);
     }
+    if (addedAt.present) {
+      map['added_at'] = Variable<int>(addedAt.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2146,6 +2199,7 @@ class SongTagsCompanion extends UpdateCompanion<SongTag> {
     return (StringBuffer('SongTagsCompanion(')
           ..write('songId: $songId, ')
           ..write('tagId: $tagId, ')
+          ..write('addedAt: $addedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -5431,11 +5485,13 @@ typedef $$TagsTableProcessedTableManager =
 typedef $$SongTagsTableCreateCompanionBuilder = SongTagsCompanion Function({
   required String songId,
   required String tagId,
+  Value<int?> addedAt,
   Value<int> rowid,
 });
 typedef $$SongTagsTableUpdateCompanionBuilder = SongTagsCompanion Function({
   Value<String> songId,
   Value<String> tagId,
+  Value<int?> addedAt,
   Value<int> rowid,
 });
 
@@ -5487,6 +5543,11 @@ class $$SongTagsTableFilterComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnFilters<int> get addedAt => $composableBuilder(
+    column: $table.addedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$SongsTableFilterComposer get songId {
     final $$SongsTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -5543,6 +5604,11 @@ class $$SongTagsTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnOrderings<int> get addedAt => $composableBuilder(
+    column: $table.addedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$SongsTableOrderingComposer get songId {
     final $$SongsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -5599,6 +5665,9 @@ class $$SongTagsTableAnnotationComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  GeneratedColumn<int> get addedAt =>
+      $composableBuilder(column: $table.addedAt, builder: (column) => column);
+
   $$SongsTableAnnotationComposer get songId {
     final $$SongsTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -5672,19 +5741,28 @@ class $$SongTagsTableTableManager
               $$SongTagsTableOrderingComposer($db: db, $table: table),
           createComputedFieldComposer: () =>
               $$SongTagsTableAnnotationComposer($db: db, $table: table),
-          updateCompanionCallback: ({
-            Value<String> songId = const Value.absent(),
-            Value<String> tagId = const Value.absent(),
-            Value<int> rowid = const Value.absent(),
-          }) => SongTagsCompanion(songId: songId, tagId: tagId, rowid: rowid),
+          updateCompanionCallback:
+              ({
+                Value<String> songId = const Value.absent(),
+                Value<String> tagId = const Value.absent(),
+                Value<int?> addedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SongTagsCompanion(
+                songId: songId,
+                tagId: tagId,
+                addedAt: addedAt,
+                rowid: rowid,
+              ),
           createCompanionCallback:
               ({
                 required String songId,
                 required String tagId,
+                Value<int?> addedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SongTagsCompanion.insert(
                 songId: songId,
                 tagId: tagId,
+                addedAt: addedAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

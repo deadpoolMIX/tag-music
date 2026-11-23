@@ -101,6 +101,7 @@ class LanSyncStore {
           data['songTags'][syncLink(song, row.tagId)] = {
             'songId': song,
             'tagId': row.tagId,
+            if (row.addedAt != null) 'addedAt': row.addedAt,
           };
         }
         final members = <String, Set<String>>{};
@@ -222,6 +223,7 @@ class LanSyncStore {
           (row) => SongTag(
             songId: local[row['songId']]!,
             tagId: row['tagId'] as String,
+            addedAt: row['addedAt'] as int?,
           ),
         ),
       );

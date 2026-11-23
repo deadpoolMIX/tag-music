@@ -64,6 +64,7 @@ class SongTags extends Table {
       text().references(Songs, #id, onDelete: KeyAction.cascade)();
   TextColumn get tagId =>
       text().references(Tags, #id, onDelete: KeyAction.cascade)();
+  IntColumn get addedAt => integer().nullable()();
   @override
   Set<Column> get primaryKey => {songId, tagId};
 }
@@ -140,7 +141,7 @@ class LibraryDatabase extends _$LibraryDatabase {
             ),
       );
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) async {
@@ -150,7 +151,7 @@ class LibraryDatabase extends _$LibraryDatabase {
       );
     },
     onUpgrade: (m, from, to) => transaction(() async {
-      if (from < 1 || from >= to || to != 7) {
+      if (from < 1 || from >= to || to != 8) {
         throw StateError('不支持的数据库升级 $from → $to');
       }
       if (from < 5) {
@@ -170,7 +171,8 @@ class LibraryDatabase extends _$LibraryDatabase {
         await m.addColumn(libraryRoots, libraryRoots.requiresReselection);
       }
       if (from < 6) await m.createTable(songPlayCounts);
-      await m.createTable(syncRecords);
+      if (from < 7) await m.createTable(syncRecords);
+      if (from >= 2) await m.addColumn(songTags, songTags.addedAt);
     }),
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );

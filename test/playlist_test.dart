@@ -19,7 +19,7 @@ class FailLibraryMigration extends Migrator {
   @override
   Future<void> createTable(TableInfo table) async {
     await super.createTable(table);
-    if (table.actualTableName == 'song_play_counts') {
+    if (table.actualTableName == 'sync_records') {
       throw const FileSystemException('simulated late migration write failure');
     }
   }
@@ -300,7 +300,7 @@ void main() {
           expect(
             (await migrated.customSelect('PRAGMA user_version').getSingle())
                 .read<int>('user_version'),
-            7,
+            8,
           );
           if (version < 6) {
             expect(await migrated.select(migrated.songPlayCounts).get(), isEmpty);
@@ -333,7 +333,7 @@ void main() {
               )
               .get();
           final baseline = jsonDecode(
-            await File('docs/database-schema/v6.json').readAsString(),
+            await File('docs/database-schema/v8.json').readAsString(),
           );
           expect(ddl.map((r) => r.data).toList(), baseline['schema']);
         } finally {
