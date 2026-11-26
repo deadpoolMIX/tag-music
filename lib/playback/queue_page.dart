@@ -506,9 +506,9 @@ class _QueuePageState extends State<QueuePage> {
                         controller: _scroll,
                         child: ReorderableListView.builder(
                           key: const ValueKey('queue-order'),
-                          padding: const EdgeInsets.only(
+                          padding: EdgeInsets.only(
                             left: 8,
-                            right: FastScrollbar.dragWidth - 4,
+                            right: FastScrollbar.dragWidth(context) - 4,
                           ),
                           scrollController: _scroll,
                           physics: const AlwaysScrollableScrollPhysics(

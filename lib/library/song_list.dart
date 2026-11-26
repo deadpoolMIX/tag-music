@@ -422,7 +422,9 @@ class _SongListState extends State<SongList> with RouteAware {
                           : rowsHeight > listConstraints.maxHeight * 1.75;
                       // The edge can reuse the row's outer padding without
                       // covering the menu or reorder handle.
-                      final gutter = showRail ? FastScrollbar.gutter : 0.0;
+                      final gutter = showRail
+                          ? FastScrollbar.gutter(context)
+                          : 0.0;
                       final scrollKey = PageStorageKey((
                         widget.scope,
                         widget.key,

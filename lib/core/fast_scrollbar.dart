@@ -11,9 +11,17 @@ class FastScrollbar extends StatefulWidget {
     super.key,
   });
 
-  static const double dragWidth = 16;
   static const double rowEndPadding = 8;
-  static const double gutter = dragWidth - rowEndPadding;
+
+  static double thumbWidth(BuildContext context) {
+    if (Theme.of(context).platform != TargetPlatform.windows) return 4;
+    return MediaQuery.sizeOf(context).width >= 1440 ? 12 : 8;
+  }
+
+  static double dragWidth(BuildContext context) => thumbWidth(context) + 12;
+
+  static double gutter(BuildContext context) =>
+      dragWidth(context) - rowEndPadding;
 
   final ScrollController controller;
   final bool visible;
@@ -24,7 +32,6 @@ class FastScrollbar extends StatefulWidget {
 }
 
 class _FastScrollbarState extends State<FastScrollbar> {
-  static const double _barWidth = 4;
   static const double _endInset = 4;
   static const double _minThumbHeight = 36;
 
@@ -117,8 +124,9 @@ class _FastScrollbarState extends State<FastScrollbar> {
     final thumbTop = _endInset + travel * offsetFraction;
     final primary = Theme.of(context).colorScheme.primary;
     final dragging = _grabFraction != null;
-    const barDecoration = BoxDecoration(
-      borderRadius: BorderRadius.all(Radius.circular(_barWidth / 2)),
+    final barWidth = FastScrollbar.thumbWidth(context);
+    final barDecoration = BoxDecoration(
+      borderRadius: BorderRadius.circular(barWidth / 2),
     );
 
     return Listener(
@@ -147,7 +155,7 @@ class _FastScrollbarState extends State<FastScrollbar> {
                 right: 3,
                 top: _endInset,
                 bottom: _endInset,
-                width: _barWidth,
+                width: barWidth,
                 child: DecoratedBox(
                   decoration: barDecoration.copyWith(
                     color: primary.withValues(alpha: .18),
@@ -157,7 +165,7 @@ class _FastScrollbarState extends State<FastScrollbar> {
             Positioned(
               right: 3,
               top: thumbTop,
-              width: _barWidth,
+              width: barWidth,
               height: thumbHeight,
               child: DecoratedBox(
                 decoration: barDecoration.copyWith(
@@ -194,7 +202,7 @@ class _FastScrollbarState extends State<FastScrollbar> {
                 top: 0,
                 bottom: 0,
                 right: 0,
-                width: FastScrollbar.dragWidth,
+                width: FastScrollbar.dragWidth(context),
                 child: ListenableBuilder(
                   listenable: widget.controller,
                   builder: (context, _) => LayoutBuilder(builder: _rail),

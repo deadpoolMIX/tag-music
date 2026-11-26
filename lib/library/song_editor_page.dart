@@ -472,8 +472,8 @@ class _SongPickerState extends State<_SongPicker> {
                                   ScrollViewKeyboardDismissBehavior.onDrag,
                               itemCount: rows.length,
                               itemExtent: songRowExtent(context),
-                              padding: const EdgeInsets.only(
-                                right: FastScrollbar.gutter,
+                              padding: EdgeInsets.only(
+                                right: FastScrollbar.gutter(context),
                               ),
                               itemBuilder: (context, index) {
                                 final track = rows[index];

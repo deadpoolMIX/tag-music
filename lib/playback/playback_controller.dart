@@ -46,7 +46,13 @@ class PlaybackController extends ChangeNotifier {
     lyrics.addListener(_publish);
     _subscriptions.addAll([
       player.stream.playing.listen((_) => _publish()),
-      player.stream.position.listen((_) => _publish()),
+      player.stream.position.listen((_) {
+        final songId = _claimCompletedPlay(position: player.state.position);
+        if (songId != null) {
+          unawaited(_serial(() => _saveCompletedPlay(songId)));
+        }
+        _publish();
+      }),
       player.stream.duration.listen((_) => _publish()),
       player.stream.buffering.listen((_) => _publish()),
       player.stream.completed.listen((completed) {
@@ -57,17 +63,11 @@ class PlaybackController extends ChangeNotifier {
             _playIntent &&
             _completionHandled != _selection) {
           final selection = _selection;
-          final songId = currentSongId;
+          final songId = _claimCompletedPlay();
           _completionHandled = selection;
           unawaited(
             _serial(() async {
-              if (songId != null) {
-                try {
-                  await recordCompletedPlay?.call(songId);
-                } catch (error, stack) {
-                  debugPrint('无法保存播放次数：$error\n$stack');
-                }
-              }
+              if (songId != null) await _saveCompletedPlay(songId);
               if (_selection == selection && _playIntent) {
                 await _advance(natural: true);
               }
@@ -254,6 +254,7 @@ class PlaybackController extends ChangeNotifier {
   bool _playbackFailed = false;
   int _selection = 0;
   int? _startedSelection;
+  int? _countedSelection;
   int _completionHandled = -1;
   bool _playIntent = false;
   bool _diagnosticQueue = false;
@@ -273,6 +274,35 @@ class PlaybackController extends ChangeNotifier {
   bool get canPrevious => queue.canPrevious;
   String? get currentSongId =>
       _diagnosticQueue ? null : queue.current?.song.songId;
+
+  // Without a position, the backend has reported the end of the song.
+  String? _claimCompletedPlay({Duration? position}) {
+    if (_closed ||
+        _playbackFailed ||
+        _startedSelection != _selection ||
+        _countedSelection == _selection) {
+      return null;
+    }
+    if (position != null) {
+      final duration = player.state.duration;
+      if (duration <= Duration.zero ||
+          position.inMicroseconds * 5 < duration.inMicroseconds * 4) {
+        return null;
+      }
+    }
+    final songId = currentSongId;
+    if (songId != null) _countedSelection = _selection;
+    return songId;
+  }
+
+  Future<void> _saveCompletedPlay(String songId) async {
+    try {
+      await recordCompletedPlay?.call(songId);
+    } catch (error, stack) {
+      debugPrint('无法保存播放次数：$error\n$stack');
+    }
+  }
+
   Future<void> _pending = Future.value();
   ProbeTrack? get current => queue.current?.entryId == _resolvedEntryId
       ? _resolvedTrack
@@ -333,7 +363,7 @@ class PlaybackController extends ChangeNotifier {
       session ??= await AudioSession.instance;
       await session!.configure(
         const AudioSessionConfiguration.music().copyWith(
-          androidWillPauseWhenDucked: true,
+          androidWillPauseWhenDucked: false,
         ),
       );
       _subscriptions.add(
@@ -374,6 +404,8 @@ class PlaybackController extends ChangeNotifier {
   Future<void> _handleInterruption(AudioInterruptionEvent event) async {
     if (_mixWithOtherMedia || !_playIntent || _playbackFailed) return;
     if (event.begin) {
+      // Notification sounds can duck media without suspending playback.
+      if (event.type == AudioInterruptionType.duck) return;
       if (!playing && _interruption == null) return;
       _interruption = event.type;
       await player.pause();
@@ -808,7 +840,10 @@ class PlaybackController extends ChangeNotifier {
           0,
           player.state.duration.inMilliseconds,
         );
-        await player.seek(Duration(milliseconds: milliseconds));
+        final target = Duration(milliseconds: milliseconds);
+        await player.seek(target);
+        final songId = _claimCompletedPlay(position: target);
+        if (songId != null) await _saveCompletedPlay(songId);
       });
 
   Future<void> shutdown() async {

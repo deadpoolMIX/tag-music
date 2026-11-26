@@ -200,7 +200,7 @@ class _GroupListState<T> extends State<GroupList<T>> {
       child: ListView.builder(
         key: PageStorageKey(widget.storageKey),
         controller: _scroll,
-        padding: const EdgeInsets.only(right: FastScrollbar.gutter),
+        padding: EdgeInsets.only(right: FastScrollbar.gutter(context)),
         itemCount: items.length,
         itemExtent: Theme.of(context).platform == TargetPlatform.windows
             ? songRowExtent(context)

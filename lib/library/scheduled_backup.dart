@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:uuid/uuid.dart';
 
 import '../playback/documents.dart';
 import 'backup_folder.dart';
@@ -145,9 +144,7 @@ class ScheduledLibraryBackup extends ChangeNotifier {
       }
     }
 
-    final stamp =
-        '${_clock().toUtc().toIso8601String().substring(0, 19).replaceAll(':', '-')}Z';
-    final name = 'Tag Music-$stamp-full-${const Uuid().v4()}.tagmusic';
+    final name = nextBackupName(_clock(), await destination.list());
     await _writeVerified(destination, name, bytes);
     if (manual) await selected.persistWriteAccess();
     final completedAt = _clock().toUtc();

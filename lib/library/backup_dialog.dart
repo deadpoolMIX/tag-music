@@ -82,7 +82,7 @@ class _BackupDialogState extends State<_BackupDialog> {
       _status = '所选文件夹没有备份文件。';
       return;
     }
-    choices.sort((a, b) => b.file.name.compareTo(a.file.name));
+    choices.sort((a, b) => BackupEntry.compareNewestFirst(a.file, b.file));
     if (!mounted) return;
     final index = await showDialog<int>(
       context: context,
@@ -176,7 +176,7 @@ class _BackupDialogState extends State<_BackupDialog> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (preview == null) ...[
-                  const Text('备份包含曲库记录、标签、歌单和筛选规则，不包含音乐文件。'),
+                  const Text('备份包含曲库记录、播放次数、标签、歌单和筛选规则。音乐文件单独保存。'),
                   Text(
                     backup.lastBackup == null
                         ? '手动备份一次后，每 7 天自动保存一份完整备份。'

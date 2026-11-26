@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/diagnostics.dart';
 import 'core/desktop_navigation.dart';
 import 'core/desktop_ui_scale.dart';
+import 'core/fast_scrollbar.dart';
 import 'core/settings.dart';
 import 'playback/cover_viewer.dart' show coverViewerRouteName;
 import 'playback/desktop_player.dart';
@@ -325,6 +326,7 @@ class _TagMusicScrollBehavior extends MaterialScrollBehavior {
       return Scrollbar(
         controller: details.controller,
         thumbVisibility: true,
+        thickness: FastScrollbar.thumbWidth(context),
         child: child,
       );
     }

@@ -548,7 +548,10 @@ class DocumentBridge(private val activity: Activity, messenger: BinaryMessenger)
         private var temporaryPicker = false
         private var backupPicker: Pair<MethodChannel.Result, ByteArray?>? = null
         private var backupTreePicker: Pair<MethodChannel.Result, Boolean>? = null
-        private val managedBackupName = Regex("Tag Music-\\d{4}-\\d\\d-\\d\\dT\\d\\d-\\d\\d-\\d\\dZ-(full|increment)-[0-9a-f-]{36}\\.tagmusic")
+        private val managedBackupName = Regex(
+            "Tag Music-\\d{4}-\\d\\d-\\d\\d(?:-[1-9]\\d{0,8}|T\\d\\d-\\d\\d-\\d\\dZ-(full|increment)-[0-9a-f-]{36})?\\.tagmusic",
+            RegexOption.IGNORE_CASE
+        )
         private val backupDirectoryName = Regex("Tag Music 备份( \\d+)?")
         private var notificationRequest: MethodChannel.Result? = null
         private var scanToken = 0

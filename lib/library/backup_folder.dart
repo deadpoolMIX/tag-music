@@ -8,9 +8,30 @@ import '../playback/documents.dart';
 import 'library_backup.dart';
 
 const backupFolderName = 'Tag Music 备份';
-final _managedName = RegExp(
-  r'^Tag Music-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\dZ-(full|increment)-[0-9a-f-]{36}\.tagmusic$',
+final _legacyBackupName = RegExp(
+  r'^(Tag Music-\d{4}-\d\d-\d\d)T\d\d-\d\d-\d\dZ-(full|increment)-[0-9a-f-]{36}\.tagmusic$',
 );
+final _datedBackupName = RegExp(
+  r'^(Tag Music-\d{4}-\d\d-\d\d)(?:-([1-9]\d{0,8}))?\.tagmusic$',
+  caseSensitive: false,
+);
+
+int _backupSequence(RegExpMatch match) => int.parse(match[2] ?? '1');
+
+String nextBackupName(DateTime time, Iterable<BackupEntry> entries) {
+  final date = time.toLocal().toIso8601String().split('T').first;
+  final stem = 'Tag Music-$date';
+  var latest = 0;
+  for (final entry in entries) {
+    final match = _datedBackupName.firstMatch(entry.name);
+    if (match == null || match[1]!.toLowerCase() != stem.toLowerCase()) {
+      continue;
+    }
+    final sequence = _backupSequence(match);
+    if (sequence > latest) latest = sequence;
+  }
+  return latest == 0 ? '$stem.tagmusic' : '$stem-${latest + 1}.tagmusic';
+}
 
 class BackupEntry {
   const BackupEntry(this.id, this.name, {required this.kind});
@@ -22,7 +43,26 @@ class BackupEntry {
   bool get isDirectory => kind == 'directory';
   bool get isBackup =>
       kind == 'file' && name.toLowerCase().endsWith('.tagmusic');
-  bool get isManaged => isBackup && _managedName.hasMatch(name);
+  bool get isManaged =>
+      isBackup &&
+      (_datedBackupName.hasMatch(name) || _legacyBackupName.hasMatch(name));
+
+  ({String date, int sequence}) get _order {
+    final dated = _datedBackupName.firstMatch(name);
+    return (
+      date: dated?[1] ?? _legacyBackupName.firstMatch(name)?[1] ?? name,
+      sequence: dated == null ? 0 : _backupSequence(dated),
+    );
+  }
+
+  static int compareNewestFirst(BackupEntry a, BackupEntry b) {
+    final left = a._order;
+    final right = b._order;
+    final byDate = right.date.toLowerCase().compareTo(left.date.toLowerCase());
+    if (byDate != 0) return byDate;
+    final bySequence = right.sequence.compareTo(left.sequence);
+    return bySequence != 0 ? bySequence : b.name.compareTo(a.name);
+  }
 }
 
 class BackupFolder {

@@ -59,6 +59,19 @@ void main() {
       await tags.create('更名');
       await tags.create('删除');
       await tags.create('保留');
+      await db
+          .into(db.songs)
+          .insert(
+            SongsCompanion.insert(
+              id: 'track',
+              identity: 'track',
+              location: 'track.flac',
+              name: 'track.flac',
+            ),
+          );
+      await db
+          .into(db.songPlayCounts)
+          .insert(const SongPlayCount(songId: 'track', playCount: 2));
       final original = {
         for (final tag in (await tags.load()).tags) tag.name: tag.id,
       };
@@ -67,10 +80,19 @@ void main() {
       final first = (await root.list()).single;
       final originalBytes = await root.read(first);
       expect(await backupParent(originalBytes), isNull);
+      expect(
+        (await LibraryBackup.decode(originalBytes)).playCounts['track'],
+        2,
+      );
 
       await tags.rename(original['更名']!, '新名称');
       await tags.delete(original['删除']!);
       await tags.create('新增');
+      await db
+          .into(db.songPlayCounts)
+          .insertOnConflictUpdate(
+            const SongPlayCount(songId: 'track', playCount: 3),
+          );
       now = now.add(const Duration(days: 6, hours: 23));
       await service.check();
       expect(await root.list(), hasLength(1));
@@ -82,8 +104,10 @@ void main() {
       final automatic = await root.read(firstAutomatic);
       expect(await backupParent(automatic), isNull);
       expect(automatic, await LibraryBackup.export(db));
+      final automaticBackup = await LibraryBackup.decode(automatic);
+      expect(automaticBackup.playCounts['track'], 3);
       expect(
-        (await LibraryBackup.decode(automatic)).tags.map((tag) => tag.name),
+        automaticBackup.tags.map((tag) => tag.name),
         unorderedEquals(['新名称', '新增', '保留']),
       );
 
@@ -144,6 +168,15 @@ void main() {
         ),
       );
       final full = (await dedicated.list()).single;
+      final date = now.toLocal().toIso8601String().split('T').first;
+      expect(full.name, 'Tag Music-$date.tagmusic');
+      await service.manualBackup(destination.path);
+      final backups = (await dedicated.list())
+        ..sort(BackupEntry.compareNewestFirst);
+      expect(backups.map((entry) => entry.name), [
+        'Tag Music-$date-2.tagmusic',
+        full.name,
+      ]);
       expect(await backupParent(await dedicated.read(full)), isNull);
       expect(await note.readAsString(), '用户文件');
     },

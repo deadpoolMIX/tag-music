@@ -16,8 +16,11 @@ QueueSong song(String id) => QueueSong(
 
 class QueueStreams extends TransitionStreams {
   final endings = StreamController<bool>.broadcast(sync: true);
+  final positions = StreamController<Duration>.broadcast(sync: true);
   @override
   Stream<bool> get completed => endings.stream;
+  @override
+  Stream<Duration> get position => positions.stream;
 }
 
 class QueuePlayer extends TransitionPlayer {
@@ -55,6 +58,11 @@ class QueuePlayer extends TransitionPlayer {
     state = state.copyWith(position: position);
   }
 
+  void reportPosition(Duration position) {
+    state = state.copyWith(position: position);
+    stream.positions.add(position);
+  }
+
   void end() {
     state = state.copyWith(playing: false, completed: true);
     stream.endings.add(true);
@@ -63,6 +71,7 @@ class QueuePlayer extends TransitionPlayer {
   @override
   Future<void> dispose() async {
     await stream.endings.close();
+    await stream.positions.close();
     await super.dispose();
   }
 }
@@ -138,6 +147,18 @@ void main() {
       await controller.initialize();
       await controller.playSongs([song('A')], 0);
 
+      audio.events.add(
+        AudioInterruptionEvent(true, AudioInterruptionType.duck),
+      );
+      await drain();
+      expect(controller.playing, isTrue);
+      expect(player.commands, ['play']);
+      audio.events.add(
+        AudioInterruptionEvent(false, AudioInterruptionType.duck),
+      );
+      await drain();
+      expect(player.commands, ['play']);
+
       final loss = AudioInterruptionEvent(true, AudioInterruptionType.pause);
       final gain = AudioInterruptionEvent(false, AudioInterruptionType.pause);
       audio.events.add(loss);
@@ -164,6 +185,39 @@ void main() {
       expect(player.opens, hasLength(1));
     },
   );
+
+  test('reaching 80% counts once per play, including seeks', () async {
+    final counts = <String>[];
+    controller.recordCompletedPlay = (songId) async => counts.add(songId);
+    await controller.setMode(PlaybackMode.sequential);
+    await controller.playSongs([song('A'), song('B')], 0);
+
+    player.reportPosition(const Duration(milliseconds: 19199));
+    await drain();
+    expect(counts, isEmpty);
+    player.reportPosition(const Duration(milliseconds: 19200));
+    await drain();
+    expect(counts, ['A']);
+    expect(controller.currentSongId, 'A');
+    expect(controller.playing, isTrue);
+
+    await controller.seek(Duration.zero);
+    await controller.seek(const Duration(seconds: 23));
+    player.end();
+    await drain();
+    expect(counts, ['A']);
+    expect(controller.currentSongId, 'B');
+
+    await controller.seek(const Duration(milliseconds: 19199));
+    expect(counts, ['A']);
+    await controller.seek(const Duration(milliseconds: 19200));
+    expect(counts, ['A', 'B']);
+    await controller.pause();
+    await controller.play();
+    player.end();
+    await drain();
+    expect(counts, ['A', 'B']);
+  });
 
   test(
     'a seek queued behind a track switch cannot target the new entry',
