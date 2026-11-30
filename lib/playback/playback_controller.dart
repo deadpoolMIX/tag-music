@@ -780,9 +780,12 @@ class PlaybackController extends ChangeNotifier {
       if (fadePlaying) {
         _volume ??= originalVolume;
         try {
-          const steps = 12;
+          const fadeDuration = Duration(seconds: 1);
+          const stepDuration = Duration(milliseconds: 20);
+          final steps =
+              fadeDuration.inMilliseconds ~/ stepDuration.inMilliseconds;
           for (var step = 1; step <= steps; step++) {
-            await Future<void>.delayed(const Duration(milliseconds: 20));
+            await Future<void>.delayed(stepDuration);
             if (!playing || player.state.completed) break;
             final gain = (steps - step) / steps;
             await player.setVolume(originalVolume * gain * gain);

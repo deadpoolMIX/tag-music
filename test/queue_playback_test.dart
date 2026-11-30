@@ -159,9 +159,15 @@ void main() {
       await controller.setVolume(64);
       player.volumes.clear();
 
+      final elapsed = Stopwatch()..start();
       await Future.wait([controller.pause(), controller.togglePlayPause()]);
+      elapsed.stop();
 
       final fade = player.volumes.take(player.volumes.length - 1).toList();
+      expect(
+        elapsed.elapsed,
+        greaterThanOrEqualTo(const Duration(milliseconds: 950)),
+      );
       expect(fade.length, greaterThan(2));
       expect(fade.first, lessThan(64));
       expect(fade.last, 0);
