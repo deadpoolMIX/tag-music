@@ -40,3 +40,9 @@ Drift / sqlite3 Dart绑定的许可文本以锁定包内LICENSE及应用“开�
 此前构建的 Windows 个人版附带当时的原创 MIT 许可、Flutter 运行时许可和原生音频库许可。两个 Android 变体通过同一应用入口提供原生音频库许可。Windows 音频库的完整对应源码及静态子组件通知、Android 构建引用的 helper 精确版本仍需核全。公开 Release 提供源码，个人版安装包保存在 GitHub 草稿中。
 
 「编辑歌曲」使用 flutter_taglib 1.6.0（Apache-2.0）和 image 4.12.0。Windows 和 Android 的 TagLib 桥接库取自插件的预编译发行版。插件构建配方使用 TagLib 2.3（MPL-1.1 或 LGPL-2.1）与 utfcpp 4.0.9（BSL-1.0）。许可文本随包提供，实际预编译文件及包内副本的哈希留在 `artifacts/R9/`。 [flutter_taglib 二进制与源码入口](https://github.com/axel10/flutter_taglib/releases/tag/desktop-binaries-v1.6.0) · [TagLib 源码](https://github.com/taglib/taglib/tree/v2.3) · [utfcpp 源码](https://github.com/nemtrif/utfcpp/tree/v4.0.9)
+
+## 0.9.1 公开发行
+
+公开 Windows 安装版和便携版由同一应用构建生成。历史 Windows libmpv DLL 的精确构建材料仍待上游补充。安装程序直接从 media_kit 的项目发行下载该 DLL 所在归档并校验，便携版由用户按说明向上游获取。应用目录附带从 Visual Studio 2022 复制的未修改 x64 Visual C++ 运行库，适用 Microsoft 条款。安装引擎使用 Inno Setup。 [Microsoft 可再分发文件列表](https://learn.microsoft.com/visualstudio/releases/2022/redistribution) · [Inno Setup](https://jrsoftware.org/inno-setup/) · [Windows libmpv 上游发行](https://github.com/media-kit/libmpv-win32-audio-build/releases/tag/2023-09-24)
+
+正式 Android APK 附 [音频组件对应源码和构建说明](ANDROID_AUDIO_SOURCE.md)。新增记录固定了 Android helper 版本，并保留上游各库源码和补丁。定制 Android 包继续在线下交付。

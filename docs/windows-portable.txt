@@ -1,0 +1,16 @@
+Tag Music · Windows x64 便携版
+
+1. 解压整个 ZIP，保留 DLL 和 data 目录的相对位置。
+2. 从 media_kit 的上游发行下载音频组件归档：
+   https://github.com/media-kit/libmpv-win32-audio-build/releases/download/2023-09-24/mpv-dev-x86_64-20230924-git-652a1dd.7z
+3. 用支持 7z 的归档工具解出 libmpv-2.dll，把它放在 tag_music.exe 旁边。其余文件无需复制。
+4. 双击 tag_music.exe。
+
+下载归档的 SHA-256：
+583af5a291fc99ae2641794ede1955c368eb4c19dc05f4f0a9c7f9456edeb6a8
+libmpv-2.dll 的 SHA-256：
+0a5a0b476866c91a639a4e511e8153968f8fa23564461b0aa09acdba816164a4
+可在 PowerShell 中使用 Get-FileHash -Algorithm SHA256 核对。
+
+也可以从 GitHub 选择 Windows 安装版，由安装程序自动下载并校验音频组件：
+https://github.com/deadpoolMIX/tag-music/releases/latest

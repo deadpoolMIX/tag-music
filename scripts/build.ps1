@@ -49,6 +49,17 @@ if ($Target -in 'all','windows') {
     Copy-Item "$sdkRoot/bin/cache/artifacts/engine/windows-x64/license*.md" $runtimeLicenses
     New-Item -ItemType Directory -Force "$runtimeLicenses/native" | Out-Null
     Copy-Item assets/licenses/native/* "$runtimeLicenses/native" -Force
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+    $visualStudio = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if (!$visualStudio) { throw '找不到包含 Visual C++ x64 工具的 Visual Studio。' }
+    $redist = Get-ChildItem -LiteralPath (Join-Path $visualStudio 'VC/Redist/MSVC') -Directory |
+        Where-Object Name -Match '^\d+\.\d+\.\d+$' | Sort-Object { [version] $_.Name } -Descending |
+        ForEach-Object { Join-Path $_.FullName 'x64/Microsoft.VC143.CRT' } |
+        Where-Object { Test-Path -LiteralPath $_ -PathType Container } | Select-Object -First 1
+    if (!$redist) { throw 'Visual Studio 缺少可随应用部署的 x64 Visual C++ 运行库。' }
+    foreach ($dll in @('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')) {
+        Copy-Item -LiteralPath (Join-Path $redist $dll) -Destination $release
+    }
     Compress-Archive -Path "$release/*" -DestinationPath "$report/tag-music-windows-$version+$BuildNumber.zip" -Force
 }
 if ((Get-FileHash pubspec.lock -Algorithm SHA256).Hash -ne $lockedDependencies) { throw '构建期间锁文件发生变化，拒绝将产物标为已验证。' }

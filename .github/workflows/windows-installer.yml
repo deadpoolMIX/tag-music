@@ -1,0 +1,58 @@
+name: Windows installer smoke test
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: GitHub Release tag to verify
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ inputs.tag }}
+    steps:
+      - name: Download and verify the release setup
+        shell: pwsh
+        working-directory: ${{ runner.temp }}
+        run: |
+          $setup = 'Tag-Music-Windows-x64-Setup.exe'
+          gh release download $env:RELEASE_TAG --pattern $setup --pattern 'SHA256SUMS.txt'
+          if ($LASTEXITCODE -ne 0) { throw 'Download failed.' }
+          $line = Get-Content SHA256SUMS.txt | Where-Object { $_ -match ('^[a-f0-9]{64}  ' + [regex]::Escape($setup) + '$') }
+          if (!$line -or (Get-FileHash $setup).Hash -ne $line.Split(' ')[0]) { throw 'Setup checksum mismatch.' }
+      - name: Install, launch, and uninstall
+        shell: pwsh
+        working-directory: ${{ runner.temp }}
+        run: |
+          $installed = Join-Path $PWD 'Tag Music Smoke'
+          $log = Join-Path $PWD 'tag-music-setup.log'
+          $setup = Start-Process '.\Tag-Music-Windows-x64-Setup.exe' -WindowStyle Hidden -PassThru -Wait `
+            -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$installed`"", "/LOG=`"$log`""
+          if ($setup.ExitCode -ne 0) {
+            if (Test-Path $log) { Get-Content $log -Tail 60 }
+            throw "Setup failed with exit code $($setup.ExitCode)."
+          }
+          $mpvHash = (Get-FileHash (Join-Path $installed 'libmpv-2.dll')).Hash
+          if ($mpvHash -ne '0a5a0b476866c91a639a4e511e8153968f8fa23564461b0aa09acdba816164a4') { throw 'Audio engine mismatch.' }
+          $programs = [Environment]::GetFolderPath('Programs')
+          if (!(Test-Path (Join-Path $programs 'Tag Music.lnk'))) { throw 'Start menu shortcut is missing.' }
+          $app = Start-Process (Join-Path $installed 'tag_music.exe') -WorkingDirectory $installed -WindowStyle Hidden -PassThru
+          try {
+            if ($app.WaitForExit(6000)) { throw "Tag Music exited early with code $($app.ExitCode)." }
+            if ('libmpv-2.dll' -notin $app.Modules.ModuleName) { throw 'Tag Music did not load the audio engine.' }
+          } finally {
+            if (!$app.HasExited) { Stop-Process -Id $app.Id }
+          }
+          $uninstaller = Start-Process (Join-Path $installed 'unins000.exe') -WindowStyle Hidden -Wait -PassThru `
+            -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          if ($uninstaller.ExitCode -ne 0 -or (Test-Path (Join-Path $installed 'tag_music.exe')) -or
+              (Test-Path (Join-Path $programs 'Tag Music.lnk'))) { throw 'Uninstallation failed.' }

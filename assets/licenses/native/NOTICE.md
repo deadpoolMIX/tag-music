@@ -22,18 +22,19 @@ and libxml2 2.10.3. The LGPL version 3 or later applies to FFmpeg.
 mpv source: https://github.com/mpv-player/mpv/tree/v0.35.1
 mbedTLS source: https://github.com/Mbed-TLS/mbedtls/tree/v3.6.1
 libxml2 source: https://gitlab.gnome.org/GNOME/libxml2/-/tree/v2.10.3
-Android helper: https://github.com/media-kit/media-kit-android-helper
+Android helper: https://github.com/media-kit/media-kit-android-helper/tree/42054e5d479f39ccbb0ae604862e2bcaf59b74c2
+Corresponding Android audio source, build scripts and patches are available
+from the Tag Music release: https://github.com/deadpoolMIX/tag-music/releases
 
 Included license texts: LGPL-2.1.txt, LGPL-3.0.txt, GPL-3.0.txt (referenced by
 LGPL-3.0), mpv-Copyright.txt, FFmpeg-LICENSE.md, mbedTLS-LICENSE.txt and
 libxml2-Copyright.txt. Licenses and copyright notices in individual source
 files also apply. Upstream patches and build flags are in the build repositories.
 
-R1 is a local technical-validation build. Full corresponding-source capture
-for the historical Windows static dependencies remains a release audit item;
-the historical release tag contains only a version file. The current repository
-branch alone is not proof of the exact historical build source. See
-docs/THIRD_PARTY.md for the audit evidence and remaining limitations.
+Public Windows packages obtain the historical libmpv DLL directly from the
+media_kit release above. The Tag Music installer verifies both the downloaded
+archive and DLL. The offline local build includes the DLL and notices. See
+docs/THIRD_PARTY.md for details about the historical build source.
 
 The application does not prohibit reverse engineering needed to debug changes
 to LGPL components. No DRM or anti-tamper restriction is added for these libraries.
