@@ -3,11 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tag_music/library/database.dart';
+import 'package:tag_music/library/filter_page.dart';
 import 'package:tag_music/library/filter_rule.dart';
 import 'package:tag_music/library/library_controller.dart';
 import 'package:tag_music/library/tags_page.dart';
 import 'package:tag_music/playback/playback_controller.dart';
-import 'package:tag_music/playback/playback_page.dart';
 
 import 'library_page_test.dart' as playback_test show SnapshotController;
 import 'library_test.dart' show FakeDocuments, entry;
@@ -63,7 +63,9 @@ void main() {
         child: MaterialApp(
           home: MediaQuery(
             data: MediaQueryData(textScaler: TextScaler.linear(scale)),
-            child: const Scaffold(body: PlaybackPage(filtering: true)),
+            child: Scaffold(
+              body: FilterPage(library: library, playback: playback),
+            ),
           ),
         ),
       ),
@@ -88,11 +90,14 @@ void main() {
     await tester.tap(picker);
     await tester.pumpAndSettle();
     for (final name in names) {
-      await tester.tap(find.byKey(ValueKey('filter-tag-${tags[name]}')));
+      final choice = find.byKey(ValueKey('filter-tag-${tags[name]}'));
+      await tester.tap(
+        choice.evaluate().isEmpty ? find.byTooltip('取消选择 $name') : choice,
+      );
     }
     // Multiple choices before a new frame must accumulate, not overwrite.
     await tester.pumpAndSettle();
-    await tester.tap(find.text('关闭'));
+    await tester.tap(find.text('确认'));
     await tester.pumpAndSettle();
   }
 
@@ -100,10 +105,7 @@ void main() {
     await open(tester);
     await tester.runAsync(
       () => library.updateFilter(
-        rule: FilterRule(
-          allTagIds: [tags['A']!],
-          excludedTagIds: [tags['B']!],
-        ),
+        rule: FilterRule(allTagIds: [tags['A']!], excludedTagIds: [tags['B']!]),
       ),
     );
     await tester.pumpAndSettle();
@@ -129,24 +131,33 @@ void main() {
       await pick(tester, 2, ['B']);
       expect(library.filtered.map((t) => t.song.name), ['乙.mp3']);
       final field = find.byKey(const ValueKey('filter-search'));
-      await tester.ensureVisible(field);
-      await tester.pumpAndSettle();
-      await tester.tap(field);
+      expect(field, findsNothing);
+      await tester.tap(find.byKey(const ValueKey('open-filter-search')));
       await tester.pump();
       expect(tester.testTextInput.hasAnyClients, isTrue);
-      tester.testTextInput.enterText('甲');
+      await tester.enterText(field, '甲');
       await tester.pumpAndSettle();
-      expect(library.filtered, isEmpty);
+      expect(find.text('没有匹配的歌曲'), findsOneWidget);
+      expect(
+        find.byKey(ValueKey('filter-song-${songs['甲.mp3']}')),
+        findsNothing,
+      );
       expect(library.filterMatches.length, 1);
       expect(library.query, isEmpty);
       expect(library.visible.length, 4);
-      await tester.enterText(field, '');
+      await tester.enterText(field, '乙');
       await tester.pumpAndSettle();
-      final clear = find.byKey(const ValueKey('filter-clear-2'));
-      await tester.ensureVisible(clear);
+      await tester.tap(find.byTooltip('播放筛选结果'));
       await tester.pumpAndSettle();
-      await tester.tap(clear);
+      expect(playback.tracks.map((t) => t.name), ['乙.mp3']);
+      await tester.tap(find.byTooltip('关闭搜索'));
       await tester.pumpAndSettle();
+      expect(field, findsNothing);
+      expect(
+        find.byKey(ValueKey('filter-song-${songs['乙.mp3']}')),
+        findsOneWidget,
+      );
+      await pick(tester, 2, ['B']);
       expect(library.filtered.length, 2);
       final clearAll = find.byKey(const ValueKey('clear-filter'));
       await tester.ensureVisible(clearAll);
@@ -163,7 +174,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(ValueKey('filter-tag-${tags['C']}')), findsOneWidget);
       expect(find.byKey(ValueKey('filter-tag-${tags['A']}')), findsNothing);
-      await tester.tap(find.text('关闭'));
+      await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await close(tester);
@@ -232,18 +243,15 @@ void main() {
           reason:
               'Initial filter layout must fit before interacting with tags.',
         );
-        final sort = find.byKey(const ValueKey('filter-sort'));
-        expect(
-          tester.getSize(sort).width,
-          lessThanOrEqualTo(configuration.$1.width - 32),
-        );
+        await tester.tap(find.byKey(const ValueKey('open-filter-search')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('filter-search')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.byTooltip('关闭搜索'));
+        await tester.pumpAndSettle();
         await pick(tester, 2, ['A']);
         expect(library.filtered.length, 2);
-        final clear = find.byKey(const ValueKey('filter-clear-2'));
-        await tester.ensureVisible(clear);
-        await tester.pumpAndSettle();
-        await tester.tap(clear);
-        await tester.pumpAndSettle();
+        await pick(tester, 2, ['A']);
         expect(library.filtered.length, 4);
         expect(tester.takeException(), isNull);
         await close(tester);
@@ -269,7 +277,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('删除A'));
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(ValueKey('tag-${tags['A']}')),
+          matching: find.byTooltip('标签操作'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('删除'));
       await tester.pumpAndSettle();
       expect(find.textContaining('全部具备、排除标签'), findsOneWidget);
       expect(find.textContaining('全部可用歌曲'), findsOneWidget);

@@ -3,16 +3,84 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tag_music/playback/documents.dart';
+import 'package:tag_music/playback/full_player.dart';
 import 'package:tag_music/playback/lyrics.dart';
 import 'package:tag_music/playback/cover_cache.dart';
 
+import 'audio_handler_test.dart' show HandlerController;
+
 Uint8List bytes(String text) => Uint8List.fromList(utf8.encode(text));
+
+class _LyricsPlayback extends HandlerController {
+  final _timeline = LyricsTimeline();
+
+  @override
+  LyricsTimeline get lyrics => _timeline;
+
+  @override
+  void dispose() {
+    lyrics.dispose();
+    super.dispose();
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('lyric highlight follows the playback position', (tester) async {
+    final playback = _LyricsPlayback();
+    addTearDown(playback.dispose);
+    const foreground = Colors.white;
+    playback.lyrics.value = parseLyrics(
+      bytes('[00:01]第一句\n[00:02]第二句\n[00:02]翻译'),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            backgroundColor: Colors.black,
+            body: ImmersiveLyrics(playback: playback, foreground: foreground),
+          ),
+        ),
+      ),
+    );
+
+    void expectHighlight(String text, bool selected) {
+      final row = find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            (widget.properties.label?.startsWith(text) ?? false),
+      );
+      expect(tester.widget<Semantics>(row).properties.selected, selected);
+      final material = tester.widget<Material>(
+        find.descendant(of: row, matching: find.byType(Material)),
+      );
+      expect(
+        material.color,
+        selected ? foreground.withValues(alpha: .13) : Colors.transparent,
+      );
+    }
+
+    expectHighlight('第一句', false);
+    playback.emit(
+      playback.player.state.copyWith(position: const Duration(seconds: 1)),
+    );
+    await tester.pumpAndSettle();
+    expectHighlight('第一句', true);
+    expectHighlight('第二句', false);
+    playback.emit(
+      playback.player.state.copyWith(position: const Duration(seconds: 2)),
+    );
+    await tester.pumpAndSettle();
+    expectHighlight('第一句', false);
+    expectHighlight('第二句', true);
+    expect(find.text('翻译'), findsOneWidget);
+  });
 
   test('LRC groups bilingual and extra lines, sorts multiple stamps and applies final offset', () {
     final lyrics = parseLyrics(

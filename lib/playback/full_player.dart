@@ -1050,17 +1050,19 @@ class _ImmersiveLyricsState extends ConsumerState<ImmersiveLyrics> {
                   );
                 }
 
+                final selected = index == active;
                 final distance = (index - active).abs();
                 final alpha = active < 0
                     ? .84
                     : switch (distance) {
                         0 => 1.0,
-                        1 => .84,
-                        2 => .73,
-                        _ => .63,
+                        1 => .68,
+                        2 => .62,
+                        _ => .56,
                       };
+                const rowRadius = BorderRadius.all(Radius.circular(12));
                 return Semantics(
-                  selected: index == active,
+                  selected: selected,
                   button: true,
                   enabled: seekEnabled,
                   onTap: seekEnabled ? seekLine : null,
@@ -1071,39 +1073,63 @@ class _ImmersiveLyricsState extends ConsumerState<ImmersiveLyrics> {
                       '${line.texts.join('，')}，${formatPosition(Duration(milliseconds: line.milliseconds))}',
                   child: ExcludeSemantics(
                     child: Material(
-                      type: MaterialType.transparency,
+                      color: selected
+                          ? widget.foreground.withValues(alpha: .13)
+                          : Colors.transparent,
+                      borderRadius: rowRadius,
+                      animationDuration: reducedMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 250),
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: rowRadius,
                         onTap: seekEnabled ? seekLine : null,
-                        child: Padding(
-                          padding: _linePadding,
-                          child: AnimatedOpacity(
-                            duration: reducedMotion
-                                ? Duration.zero
-                                : const Duration(milliseconds: 250),
-                            opacity: alpha,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                for (var i = 0; i < line.texts.length; i++)
-                                  Padding(
-                                    padding: EdgeInsets.only(
-                                      top: i == 0 ? 0 : _translationGap,
-                                    ),
-                                    child: Text(
-                                      line.texts[i],
-                                      locale: _locale,
-                                      textAlign: TextAlign.start,
-                                      textHeightBehavior:
-                                          const ui.TextHeightBehavior(),
-                                      style: _lineStyle(i)
-                                          .copyWith(color: widget.foreground),
-                                    ),
+                        child: Stack(
+                          children: [
+                            if (selected)
+                              PositionedDirectional(
+                                start: 0,
+                                top: _linePadding.top,
+                                bottom: _linePadding.bottom,
+                                width: 3,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: widget.foreground,
+                                    borderRadius: BorderRadius.circular(2),
                                   ),
-                              ],
+                                ),
+                              ),
+                            Padding(
+                              padding: _linePadding,
+                              child: AnimatedOpacity(
+                                duration: reducedMotion
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 250),
+                                opacity: alpha,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    for (var i = 0; i < line.texts.length; i++)
+                                      Padding(
+                                        padding: EdgeInsets.only(
+                                          top: i == 0 ? 0 : _translationGap,
+                                        ),
+                                        child: Text(
+                                          line.texts[i],
+                                          locale: _locale,
+                                          textAlign: TextAlign.start,
+                                          textHeightBehavior:
+                                              const ui.TextHeightBehavior(),
+                                          style: _lineStyle(
+                                            i,
+                                          ).copyWith(color: widget.foreground),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
                             ),
-                          ),
+                          ],
                         ),
                       ),
                     ),

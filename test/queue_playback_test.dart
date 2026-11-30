@@ -35,6 +35,8 @@ class QueuePlayer extends TransitionPlayer {
   final _stream = QueueStreams();
   final opens = <String>[];
   final seeks = <Duration>[];
+  final volumes = <double>[];
+  double? volumeAtPause;
   final rejected = <String>{};
   bool rejectAll = false;
   bool emitErrorOnOpen = false;
@@ -61,6 +63,18 @@ class QueuePlayer extends TransitionPlayer {
   void reportPosition(Duration position) {
     state = state.copyWith(position: position);
     stream.positions.add(position);
+  }
+
+  @override
+  Future<void> setVolume(double volume) async {
+    volumes.add(volume);
+    await super.setVolume(volume);
+  }
+
+  @override
+  Future<void> pause() async {
+    volumeAtPause = state.volume;
+    await super.pause();
   }
 
   void end() {
@@ -137,6 +151,37 @@ void main() {
 
   // A serialized no-op waits for already-delivered engine callbacks.
   Future<void> drain() => controller.setMode(controller.queue.mode);
+
+  test(
+    'user pause fades to zero and a queued resume restores volume',
+    () async {
+      await controller.playSongs([song('A')], 0);
+      await controller.setVolume(64);
+      player.volumes.clear();
+
+      await Future.wait([controller.pause(), controller.togglePlayPause()]);
+
+      final fade = player.volumes.take(player.volumes.length - 1).toList();
+      expect(fade.length, greaterThan(2));
+      expect(fade.first, lessThan(64));
+      expect(fade.last, 0);
+      for (var i = 1; i < fade.length; i++) {
+        expect(fade[i], lessThan(fade[i - 1]));
+      }
+      expect(player.volumeAtPause, 0);
+      expect(player.volumes.last, 64);
+      expect(player.state.volume, 64);
+      expect(controller.volume, 64);
+      expect(player.commands, ['play', 'pause', 'play']);
+      expect(controller.playing, isTrue);
+
+      await controller.setVolume(0);
+      player.volumes.clear();
+      await controller.togglePlayPause();
+      expect(player.volumes, isEmpty);
+      expect(controller.playing, isFalse);
+    },
+  );
 
   test(
     'temporary audio interruption resumes only a pending play intent',

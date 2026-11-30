@@ -374,7 +374,7 @@ class PlaybackController extends ChangeNotifier {
     }
     if (Platform.isAndroid) {
       _deviceAudio.setMethodCallHandler((call) async {
-        if (call.method == 'becomingNoisy') await pause();
+        if (call.method == 'becomingNoisy') await _serial(_pause);
       });
     }
     roots = await documents.roots();
@@ -771,19 +771,42 @@ class PlaybackController extends ChangeNotifier {
     }
   }
 
-  Future<void> _pause() async {
+  Future<void> _pause({bool fade = false}) async {
     _clearInterruption();
     _playIntent = false;
-    await player.pause();
-    await session?.setActive(false);
+    final originalVolume = volume;
+    final fadePlaying = fade && playing && originalVolume > 0;
+    try {
+      if (fadePlaying) {
+        _volume ??= originalVolume;
+        try {
+          const steps = 12;
+          for (var step = 1; step <= steps; step++) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+            if (!playing || player.state.completed) break;
+            final gain = (steps - step) / steps;
+            await player.setVolume(originalVolume * gain * gain);
+          }
+        } catch (error) {
+          debugPrint('暂停淡出失败：$error');
+        }
+      }
+      await player.pause();
+    } finally {
+      try {
+        if (fadePlaying) await player.setVolume(originalVolume);
+      } finally {
+        await session?.setActive(false);
+      }
+    }
   }
 
-  Future<void> pause() => _serial(_pause);
+  Future<void> pause() => _serial(() => _pause(fade: true));
 
   // Decide at execution time, after any queued switch or earlier click.
   Future<void> togglePlayPause() => _serial(() async {
     if (playing) {
-      await _pause();
+      await _pause(fade: true);
     } else {
       await _resume();
     }
@@ -826,8 +849,9 @@ class PlaybackController extends ChangeNotifier {
 
   Future<void> previous({({QueueEntry from, QueueEntry to})? expected}) =>
       _serial(() async {
-        if (!_matchesManualStep(expected, -1) || await _sleepBlocksSwitch())
+        if (!_matchesManualStep(expected, -1) || await _sleepBlocksSwitch()) {
           return;
+        }
         if (queue.previous() != null) await _openCurrent(play: true);
       });
   Future<void> seek(Duration position, {String? expectedEntryId}) =>

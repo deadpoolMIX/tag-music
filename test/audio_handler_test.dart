@@ -146,6 +146,11 @@ class TransitionPlayer extends HandlerPlayer {
   }
 
   @override
+  Future<void> setVolume(double volume) async {
+    state = state.copyWith(volume: volume);
+  }
+
+  @override
   Future<void> dispose() async {
     await stream.changes.close();
     await stream.failures.close();
