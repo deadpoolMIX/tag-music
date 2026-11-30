@@ -55,7 +55,7 @@ try {
         Tee-Object -LiteralPath $log
     if ($LASTEXITCODE -ne 0) { throw "Inno Setup 编译失败，退出码 $LASTEXITCODE。 $log" }
     $setup = Get-Item -LiteralPath $installer
-    if ($setup.VersionInfo.FileVersion -ne "$version.$build") {
+    if ($setup.VersionInfo.FileVersion.Trim() -ne "$version.$build") {
         throw "安装包版本 $($setup.VersionInfo.FileVersion) 与产品版本不一致。"
     }
     Get-FileHash -LiteralPath $setup.FullName -Algorithm SHA256

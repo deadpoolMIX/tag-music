@@ -322,6 +322,12 @@ void main() {
 
         await tester.pumpAndSettle();
         if (desktop) {
+          await tester.runAsync(
+            () => precacheImage(
+              const AssetImage('assets/windows_app_icon.png'),
+              tester.element(find.byType(TagMusicApp)),
+            ),
+          );
           await save('windows-library');
           await tester.tap(find.text('筛选').first);
           await save('windows-filter');

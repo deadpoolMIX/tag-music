@@ -25,10 +25,10 @@
 
 ## Windows 安装版与公开发行
 
-用 [Inno Setup 6.7.3](https://github.com/jrsoftware/issrc/releases/tag/is-6_7_3) 的 `ISCC.exe` 从已核对的 Windows ZIP 生成安装版。下例使用 Windows 构建 107，编译器路径按本机环境填写。
+用 [Inno Setup 6.7.3](https://github.com/jrsoftware/issrc/releases/tag/is-6_7_3) 的 `ISCC.exe` 从已核对的 Windows ZIP 生成安装版。下例使用 Windows 构建 110，编译器路径按本机环境填写。
 
 ```powershell
-$zip = 'artifacts/R9/tag-music-windows-0.9.1+107.zip'
+$zip = 'artifacts/R9/tag-music-windows-0.9.1+110.zip'
 $compiler = 'C:/path/to/ISCC.exe'
 & ./scripts/build-windows-installer.ps1 -Archive $zip -Compiler $compiler
 & ./scripts/build-windows-installer.ps1 -Archive $zip -Compiler $compiler -DownloadAudioEngine
