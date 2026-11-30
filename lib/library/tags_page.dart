@@ -88,6 +88,7 @@ Future<void> showTagActions(
     prefix: 'song-tags',
     initial: selected,
     initialMixed: mixed,
+    allowCreate: true,
   );
   if (!context.mounted || result == null) return;
   final remainingTags = library.tags.map((tag) => tag.id).toSet();

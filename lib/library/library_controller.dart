@@ -726,9 +726,10 @@ class LibraryController extends ChangeNotifier {
     _publish();
   }
 
-  Future<void> createTag(String name) async {
-    await tagsStore.create(name);
+  Future<String> createTag(String name) async {
+    final id = await tagsStore.create(name);
     await reloadTags();
+    return id;
   }
 
   Future<void> renameTag(String id, String name) async {

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/compact_dialog.dart';
 import 'database.dart';
 import 'library_controller.dart';
+import 'tag_repository.dart';
 
 typedef TagSelection = ({Set<String> selected, Set<String> mixed});
 
@@ -13,6 +14,7 @@ Future<TagSelection?> showTagPicker(
   required String prefix,
   required Set<String> initial,
   Set<String> initialMixed = const {},
+  bool allowCreate = false,
 }) => showDialog<TagSelection>(
   context: context,
   builder: (_) => _TagPicker(
@@ -21,6 +23,7 @@ Future<TagSelection?> showTagPicker(
     prefix: prefix,
     initial: initial,
     initialMixed: initialMixed,
+    allowCreate: allowCreate,
   ),
 );
 
@@ -31,11 +34,13 @@ class _TagPicker extends StatefulWidget {
     required this.prefix,
     required this.initial,
     required this.initialMixed,
+    required this.allowCreate,
   });
   final LibraryController library;
   final String title;
   final String prefix;
   final Set<String> initial, initialMixed;
+  final bool allowCreate;
   @override
   State<_TagPicker> createState() => _TagPickerState();
 }
@@ -43,7 +48,29 @@ class _TagPicker extends StatefulWidget {
 class _TagPickerState extends State<_TagPicker> {
   late final selected = {...widget.initial};
   late final mixed = {...widget.initialMixed};
-  String query = '';
+  String _input = '';
+  String? _creationError;
+  bool _creating = false;
+
+  Future<void> _createTag(String name) async {
+    if (_creating) return;
+    setState(() {
+      _creating = true;
+      _creationError = null;
+    });
+    try {
+      final id = await widget.library.createTag(name);
+      if (mounted) selected.add(id);
+    } catch (error) {
+      if (mounted) {
+        _creationError = error is ArgumentError
+            ? error.message.toString()
+            : '创建标签失败，请重试';
+      }
+    } finally {
+      if (mounted) setState(() => _creating = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -52,6 +79,12 @@ class _TagPickerState extends State<_TagPicker> {
       final library = widget.library;
       final tags = library.tags;
       final counts = library.tagCounts;
+      final name = TagRepository.normalize(_input);
+      final query = TagRepository.key(name);
+      final canCreate =
+          widget.allowCreate &&
+          query.isNotEmpty &&
+          !tags.any((tag) => tag.nameKey == query);
       final chosen = tags
           .where((tag) => (selected.contains(tag.id) || mixed.contains(tag.id)))
           .toList();
@@ -73,7 +106,7 @@ class _TagPickerState extends State<_TagPicker> {
                   screen.viewInsets.vertical -
                   screen.padding.vertical)
               .clamp(0.0, screen.size.height);
-      final enabled = !library.filterDeletingTag;
+      final enabled = !library.filterDeletingTag && !_creating;
 
       final compactAction = ButtonStyle(
         minimumSize: const WidgetStatePropertyAll(Size(56, 34)),
@@ -156,10 +189,14 @@ class _TagPickerState extends State<_TagPicker> {
               TextField(
                 key: ValueKey('${widget.prefix}-tag-search'),
                 style: textTheme.bodySmall,
-                onChanged: (value) =>
-                    setState(() => query = value.trim().toLowerCase()),
+                readOnly: _creating,
+                onChanged: (value) => setState(() {
+                  _input = value;
+                  _creationError = null;
+                }),
                 decoration: InputDecoration(
                   hintText: '搜索标签',
+                  errorText: _creationError,
                   prefixIcon: const Icon(Icons.search, size: 16),
                   prefixIconConstraints: const BoxConstraints(
                     minWidth: 28,
@@ -180,28 +217,50 @@ class _TagPickerState extends State<_TagPicker> {
               const SizedBox(height: 4),
               SizedBox(
                 height: (availableHeight * .36).clamp(0.0, 320.0),
-                child: choices.isEmpty
+                child: choices.isEmpty && !canCreate
                     ? Center(child: Text(tags.isEmpty ? '尚无标签' : '没有匹配的标签'))
                     : ListView.builder(
+                        key: widget.allowCreate ? ValueKey(query) : null,
                         primary: false,
                         padding: EdgeInsets.zero,
-                        itemCount: (choices.length + 1) ~/ 2,
-                        itemBuilder: (context, row) => Row(
-                          spacing: 4,
-                          children: [
-                            for (var column = 0; column < 2; column++)
-                              Expanded(
-                                child: row * 2 + column >= choices.length
-                                    ? const SizedBox.shrink()
-                                    : _choice(
-                                        context,
-                                        choices[row * 2 + column],
-                                        counts,
-                                        enabled,
-                                      ),
+                        itemCount:
+                            (choices.length + 1) ~/ 2 + (canCreate ? 1 : 0),
+                        itemBuilder: (context, index) {
+                          if (canCreate && index == 0) {
+                            return OutlinedButton.icon(
+                              key: ValueKey('${widget.prefix}-create-tag'),
+                              onPressed: enabled
+                                  ? () => _createTag(name)
+                                  : null,
+                              icon: const Icon(Icons.add, size: 18),
+                              label: Text(
+                                '新建并选中“$name”',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
-                          ],
-                        ),
+                              style: OutlinedButton.styleFrom(
+                                alignment: AlignmentDirectional.centerStart,
+                              ),
+                            );
+                          }
+                          final row = canCreate ? index - 1 : index;
+                          return Row(
+                            spacing: 4,
+                            children: [
+                              for (var column = 0; column < 2; column++)
+                                Expanded(
+                                  child: row * 2 + column >= choices.length
+                                      ? const SizedBox.shrink()
+                                      : _choice(
+                                          context,
+                                          choices[row * 2 + column],
+                                          counts,
+                                          enabled,
+                                        ),
+                                ),
+                            ],
+                          );
+                        },
                       ),
               ),
             ],
@@ -210,22 +269,25 @@ class _TagPickerState extends State<_TagPicker> {
         actions: [
           TextButton(
             style: compactAction,
-            onPressed: () => Navigator.pop(context),
+            onPressed: _creating ? null : () => Navigator.pop(context),
             child: const Text('取消'),
           ),
           FilledButton(
             style: compactAction,
             onPressed: enabled
-                ? () => Navigator.pop<TagSelection>(context, (
-                    selected: {
-                      for (final tag in tags)
-                        if (selected.contains(tag.id)) tag.id,
-                    },
-                    mixed: {
-                      for (final tag in tags)
-                        if (mixed.contains(tag.id)) tag.id,
-                    },
-                  ))
+                ? () {
+                    if (_creating) return;
+                    Navigator.pop<TagSelection>(context, (
+                      selected: {
+                        for (final tag in tags)
+                          if (selected.contains(tag.id)) tag.id,
+                      },
+                      mixed: {
+                        for (final tag in tags)
+                          if (mixed.contains(tag.id)) tag.id,
+                      },
+                    ));
+                  }
                 : null,
             child: const Text('确认'),
           ),

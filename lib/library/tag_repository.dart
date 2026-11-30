@@ -50,18 +50,14 @@ class TagRepository {
     }
   }
 
-  Future<void> create(String input) async {
+  Future<String> create(String input) async {
     final name = normalize(input);
     await _checkName(name);
+    final id = const Uuid().v4();
     await db
         .into(db.tags)
-        .insert(
-          TagsCompanion.insert(
-            id: const Uuid().v4(),
-            name: name,
-            nameKey: key(name),
-          ),
-        );
+        .insert(TagsCompanion.insert(id: id, name: name, nameKey: key(name)));
+    return id;
   }
 
   Future<void> rename(String id, String input) async {

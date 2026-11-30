@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,6 +14,90 @@ import 'library_page_test.dart' as helper show SnapshotController;
 import 'library_test.dart' show FakeDocuments, entry;
 
 void main() {
+  testWidgets('song tag search creates and selects a missing exact name', (
+    tester,
+  ) async {
+    final library = LibraryController(
+      LibraryDatabase(NativeDatabase.memory()),
+      FakeDocuments()..files['root'] = [entry('甲'), entry('乙')],
+    );
+    await tester.runAsync(() async {
+      await library.initialize();
+      await library.scan();
+      await library.createTag('Rock');
+      await library.createTag('aab');
+    });
+    final songIds = library.tracks.map((track) => track.song.id).toSet();
+    final existing = library.tags.singleWhere((tag) => tag.name == 'Rock');
+    final similar = library.tags.singleWhere((tag) => tag.name == 'aab');
+
+    Future<void> tapAndWaitForTags(Finder target) async {
+      await tester.runAsync(() async {
+        final updated = Completer<void>();
+        void listener() {
+          if (!updated.isCompleted) updated.complete();
+        }
+
+        library.addListener(listener);
+        try {
+          await tester.tap(target);
+          await updated.future.timeout(const Duration(seconds: 5));
+        } finally {
+          library.removeListener(listener);
+        }
+      });
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(platform: TargetPlatform.windows),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () =>
+                  showTagActions(context, library, songIds, title: '添加标签'),
+              child: const Text('打开标签弹窗'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.runAsync(() => tester.tap(find.text('打开标签弹窗')));
+    await tester.pumpAndSettle();
+    final search = find.byKey(const ValueKey('song-tags-tag-search'));
+    final create = find.byKey(const ValueKey('song-tags-create-tag'));
+    await tester.enterText(search, '  ');
+    await tester.pumpAndSettle();
+    expect(create, findsNothing);
+
+    await tester.enterText(search, ' rOcK ');
+    await tester.pumpAndSettle();
+    expect(create, findsNothing);
+    await tester.tap(find.byKey(ValueKey('song-tags-tag-${existing.id}')));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(search, ' Aa ');
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('song-tags-tag-${similar.id}')), findsOneWidget);
+    expect(find.text('新建并选中“Aa”'), findsOneWidget);
+    await tapAndWaitForTags(create);
+
+    final created = library.tags.singleWhere((tag) => tag.nameKey == 'aa');
+    expect(created.name, 'Aa');
+    expect(find.byTooltip('取消选择 Aa'), findsOneWidget);
+    expect(create, findsNothing);
+    expect(library.countForTag(created.id), 0);
+
+    await tapAndWaitForTags(find.text('确认'));
+    expect(search, findsNothing);
+    for (final id in songIds) {
+      expect(library.tagsForSong(id), {existing.id, created.id});
+    }
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(library.shutdown);
+  });
+
   testWidgets('tags sort by count by default and offer the sort sheet', (
     tester,
   ) async {
