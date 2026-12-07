@@ -48,6 +48,28 @@ class FavoriteSongButton extends StatelessWidget {
   );
 }
 
+class AddToPlaylistButton extends StatelessWidget {
+  const AddToPlaylistButton({this.library, this.songId, this.color, super.key});
+
+  final LibraryController? library;
+  final String? songId;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final songLibrary = library;
+    final id = songId;
+    return IconButton(
+      tooltip: '添加到歌单',
+      color: color,
+      onPressed: songLibrary == null || id == null
+          ? null
+          : () => addToPlaylists(context, songLibrary, [id]),
+      icon: const Icon(Icons.playlist_add),
+    );
+  }
+}
+
 /// Capture the source before opening a dialog; later search/queue changes do not
 /// change what is saved. The repository performs stable-ID deduplication.
 Future<void> savePlaylist(

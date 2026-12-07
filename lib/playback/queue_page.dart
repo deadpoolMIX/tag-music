@@ -17,14 +17,6 @@ import 'playback_controller.dart';
 import 'playback_status.dart';
 import 'slide_dismiss_route.dart';
 
-const playbackModeNames = {
-  PlaybackMode.sequential: '顺序播放',
-  PlaybackMode.repeatAll: '列表循环',
-  PlaybackMode.repeatOne: '单曲循环',
-  PlaybackMode.shuffle: '随机播放',
-  PlaybackMode.mixedShuffle: '混合随机',
-};
-
 class PlaybackControls extends StatelessWidget {
   const PlaybackControls({
     required this.playback,
@@ -156,31 +148,6 @@ class _PlaybackTagIcon extends CustomPainter {
   @override
   bool shouldRepaint(_PlaybackTagIcon oldDelegate) =>
       color != oldDelegate.color;
-}
-
-class PlaybackModeButton extends StatelessWidget {
-  const PlaybackModeButton({required this.playback, super.key});
-  final PlaybackController playback;
-
-  @override
-  Widget build(BuildContext context) {
-    final mode = playback.queue.mode;
-    return IconButton(
-      key: const ValueKey('playback-mode'),
-      tooltip: playbackModeNames[mode],
-      icon: Icon(switch (mode) {
-        PlaybackMode.sequential => Icons.format_list_numbered,
-        PlaybackMode.repeatAll => Icons.repeat,
-        PlaybackMode.repeatOne => Icons.repeat_one,
-        PlaybackMode.shuffle => Icons.shuffle,
-        PlaybackMode.mixedShuffle => Icons.shuffle_on_outlined,
-      }),
-      onPressed: () {
-        final modes = PlaybackMode.values;
-        playback.setMode(modes[(playback.queue.mode.index + 1) % modes.length]);
-      },
-    );
-  }
 }
 
 const playbackQueueRouteName = '/queue';

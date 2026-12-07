@@ -17,6 +17,7 @@ import '../library/playlist_actions.dart';
 import '../library/track_cover.dart';
 import 'cover_viewer.dart';
 import 'playback_controller.dart';
+import 'playback_mode_button.dart';
 import 'player_background.dart';
 import 'playback_page.dart' show formatPosition;
 import 'queue_page.dart';
@@ -386,6 +387,12 @@ class _FullPlayerState extends ConsumerState<FullPlayer> {
                                                           library: library,
                                                         ),
                                                 ),
+                                                FavoriteSongButton(
+                                                  library: library,
+                                                  songId:
+                                                      playback.currentSongId,
+                                                  color: controlColor,
+                                                ),
                                                 PlayerActionsButton(
                                                   actions: actions,
                                                 ),
@@ -614,16 +621,12 @@ class _PlayerBody extends StatelessWidget {
   );
 
   Widget _controls(BuildContext context) {
-    final songId = playback.currentSongId;
-    final songLibrary = library;
-    final canEditPlaylists = songLibrary != null && songId != null;
     final transport = PlaybackControls(
       playback: playback,
       onToggleLayout: playback.toggleLayout,
       large: true,
       immersiveColor: controlColor,
     );
-    final mode = PlaybackModeButton(playback: playback);
     final timer = IconButton(
       tooltip: playback.sleep.active ? '睡眠定时已开启' : '睡眠定时',
       icon: Icon(
@@ -644,7 +647,6 @@ class _PlayerBody extends StatelessWidget {
         Row(
           children: [
             for (final action in [
-              mode,
               timer,
               queue,
               PlaybackTagButton(
@@ -652,19 +654,12 @@ class _PlayerBody extends StatelessWidget {
                 library: library,
                 foreground: controlColor,
               ),
-              IconButton(
-                tooltip: '添加到歌单',
-                color: controlColor,
-                onPressed: canEditPlaylists
-                    ? () => addToPlaylists(context, songLibrary, [songId])
-                    : null,
-                icon: const Icon(Icons.playlist_add),
-              ),
-              FavoriteSongButton(
-                library: songLibrary,
-                songId: songId,
+              AddToPlaylistButton(
+                library: library,
+                songId: playback.currentSongId,
                 color: controlColor,
               ),
+              PlaybackModeButton(playback: playback),
             ])
               Expanded(
                 child: Center(

@@ -13,6 +13,7 @@ import 'cover_viewer.dart';
 import 'full_player.dart' show ImmersiveLyrics, PlayerArtistLine, PlayerSeek;
 import 'playback_bar_gestures.dart';
 import 'playback_controller.dart';
+import 'playback_mode_button.dart';
 import 'playback_status.dart';
 import 'player_actions.dart';
 import 'player_background.dart';
@@ -260,6 +261,10 @@ class _DesktopPlaybackBar extends ConsumerWidget {
               iconSize: 20,
             ),
             FavoriteSongButton(
+              library: library,
+              songId: playback.currentSongId,
+            ),
+            AddToPlaylistButton(
               library: library,
               songId: playback.currentSongId,
             ),

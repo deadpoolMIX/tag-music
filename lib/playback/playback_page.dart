@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'playback_controller.dart';
+import 'playback_mode_button.dart';
 import 'queue_page.dart';
 import 'playback_minibar.dart';
 import '../library/library_page.dart';
