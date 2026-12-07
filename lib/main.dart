@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:media_kit/media_kit.dart';
 
@@ -11,6 +10,7 @@ import 'app.dart';
 import 'core/settings.dart';
 import 'playback/documents.dart';
 import 'playback/playback_controller.dart';
+import 'playback/windows_playback.dart';
 import 'library/database.dart';
 import 'library/library_controller.dart';
 
@@ -41,14 +41,7 @@ Future<PlaybackController> initializePlayback({
   }
   await controller.initialize();
   if (Platform.isWindows) {
-    const MethodChannel('tag_music/tray').setMethodCallHandler((call) {
-      return switch (call.method) {
-        'previous' => controller.previous(),
-        'togglePlayback' => controller.togglePlayPause(),
-        'next' => controller.next(),
-        _ => throw MissingPluginException(call.method),
-      };
-    });
+    bindWindowsPlayback(controller);
   }
   return controller;
 }

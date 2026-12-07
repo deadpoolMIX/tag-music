@@ -1,5 +1,6 @@
 #include "flutter_window.h"
 
+#include <dwmapi.h>
 #include <flutter/standard_method_codec.h>
 #include <shellapi.h>
 #include <strsafe.h>
@@ -15,9 +16,6 @@ constexpr UINT kTrayIcon = 1;
 
 enum TrayCommand : UINT {
   kShowWindow = 1,
-  kPreviousTrack,
-  kTogglePlayback,
-  kNextTrack,
   kExit,
 };
 
@@ -75,11 +73,9 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   RegisterWindowControls();
-  tray_controls_ =
-      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-          flutter_controller_->engine()->messenger(), "tag_music/tray",
-          &flutter::StandardMethodCodec::GetInstance());
+  RegisterTrayControls();
   taskbar_created_ = RegisterWindowMessageW(L"TaskbarCreated");
+  taskbar_button_created_ = RegisterWindowMessageW(L"TaskbarButtonCreated");
   tray_icon_added_ = AddTrayIcon(GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
@@ -156,12 +152,67 @@ void FlutterWindow::RegisterWindowControls() {
       });
 }
 
+void FlutterWindow::RegisterTrayControls() {
+  tray_controls_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "tag_music/tray",
+          &flutter::StandardMethodCodec::GetInstance());
+  tray_controls_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        const auto* args = call.arguments();
+        const auto* list = args ? std::get_if<flutter::EncodableList>(args)
+                                : nullptr;
+        const HWND hwnd = GetHandle();
+        if (call.method_name() == "setTaskbarPlayback") {
+          if (list && list->size() == 5) {
+            const auto* title = std::get_if<std::string>(&(*list)[0]);
+            const auto* playing = std::get_if<bool>(&(*list)[1]);
+            const auto* previous = std::get_if<bool>(&(*list)[2]);
+            const auto* toggle = std::get_if<bool>(&(*list)[3]);
+            const auto* next = std::get_if<bool>(&(*list)[4]);
+            if (title && playing && previous && toggle && next) {
+              taskbar_playback_.SetState(hwnd, *title, *playing, *previous,
+                                         *toggle, *next);
+              result->Success();
+              return;
+            }
+          }
+        } else if (call.method_name() == "setTaskbarArtwork") {
+          if (!args || args->IsNull()) {
+            taskbar_playback_.SetArtwork(hwnd, 0, 0, {});
+            result->Success();
+            return;
+          }
+          if (list && list->size() == 3) {
+            const auto* width = std::get_if<int32_t>(&(*list)[0]);
+            const auto* height = std::get_if<int32_t>(&(*list)[1]);
+            const auto* pixels = std::get_if<std::vector<uint8_t>>(&(*list)[2]);
+            if (width && height && pixels) {
+              taskbar_playback_.SetArtwork(hwnd, *width, *height, *pixels);
+              result->Success();
+              return;
+            }
+          }
+        } else {
+          result->NotImplemented();
+          return;
+        }
+        result->Error("invalid-taskbar-update");
+      });
+}
+
 void FlutterWindow::OnDestroy() {
   if (window_controls_) {
     window_controls_->SetMethodCallHandler(nullptr);
     window_controls_.reset();
   }
-  tray_controls_.reset();
+  if (tray_controls_) {
+    tray_controls_->SetMethodCallHandler(nullptr);
+    tray_controls_.reset();
+  }
+  taskbar_playback_.Reset();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -172,6 +223,21 @@ void FlutterWindow::OnDestroy() {
 void FlutterWindow::RestoreFromTray(HWND window) {
   ShowWindow(window, IsIconic(window) ? SW_RESTORE : SW_SHOW);
   SetForegroundWindow(window);
+}
+
+void FlutterWindow::SendPlaybackCommand(UINT command) {
+  if (!tray_controls_) return;
+  switch (command) {
+    case kPreviousTrack:
+      tray_controls_->InvokeMethod("previous", nullptr);
+      break;
+    case kTogglePlayback:
+      tray_controls_->InvokeMethod("togglePlayback", nullptr);
+      break;
+    case kNextTrack:
+      tray_controls_->InvokeMethod("next", nullptr);
+      break;
+  }
 }
 
 void FlutterWindow::ShowTrayMenu(HWND window) {
@@ -213,18 +279,12 @@ void FlutterWindow::ShowTrayMenu(HWND window) {
     case kShowWindow:
       RestoreFromTray(window);
       return;
-    case kPreviousTrack:
-      tray_controls_->InvokeMethod("previous", nullptr);
-      break;
-    case kTogglePlayback:
-      tray_controls_->InvokeMethod("togglePlayback", nullptr);
-      break;
-    case kNextTrack:
-      tray_controls_->InvokeMethod("next", nullptr);
-      break;
     case kExit:
       DestroyWindow(window);
       return;
+    default:
+      SendPlaybackCommand(command);
+      break;
   }
   auto icon_data = TrayIconData(window);
   Shell_NotifyIconW(NIM_SETFOCUS, &icon_data);
@@ -234,6 +294,10 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (taskbar_button_created_ && message == taskbar_button_created_) {
+    taskbar_playback_.OnButtonCreated(hwnd);
+    return 0;
+  }
   if (taskbar_created_ && message == taskbar_created_) {
     if (tray_icon_added_) {
       RemoveTrayIcon(hwnd);
@@ -242,6 +306,15 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     return 0;
   }
   switch (message) {
+    case WM_COMMAND:
+      if (HIWORD(wparam) == THBN_CLICKED) {
+        SendPlaybackCommand(LOWORD(wparam));
+        return 0;
+      }
+      break;
+    case WM_DWMSENDICONICTHUMBNAIL:
+      taskbar_playback_.ShowThumbnail(hwnd, HIWORD(lparam), LOWORD(lparam));
+      return 0;
     case WM_SYSCOMMAND:
       if (IsFullscreen() && ((wparam & 0xfff0) == SC_MOVE ||
                              (wparam & 0xfff0) == SC_SIZE ||

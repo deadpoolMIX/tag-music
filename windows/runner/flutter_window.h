@@ -8,6 +8,7 @@
 
 #include <memory>
 
+#include "taskbar_playback.h"
 #include "win32_window.h"
 
 // A window that does nothing but host a Flutter view.
@@ -26,6 +27,8 @@ class FlutterWindow : public Win32Window {
 
  private:
   void RegisterWindowControls();
+  void RegisterTrayControls();
+  void SendPlaybackCommand(UINT command);
   void ShowTrayMenu(HWND window);
   void RestoreFromTray(HWND window);
 
@@ -38,7 +41,9 @@ class FlutterWindow : public Win32Window {
       window_controls_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       tray_controls_;
+  TaskbarPlayback taskbar_playback_;
   UINT taskbar_created_ = 0;
+  UINT taskbar_button_created_ = 0;
   bool tray_icon_added_ = false;
   bool maximized_ = false;
 };
