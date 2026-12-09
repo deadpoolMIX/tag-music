@@ -8,7 +8,7 @@
 - 数据库迁移用 `library_test.dart`、`tag_test.dart` 和 `playlist_test.dart` 的现有旧库、回滚及 schema 基线。真实覆盖安装与设备集成另行授权。
 - 旧规模基准与设备专测命令按需查 `git show b17c284:docs/VERIFICATION.md`。历史报告仍在原来的 `artifacts/Rxx/`。
 
-## 三包构建
+## 交付包构建
 
 先确认产品版本、源码检查点和已用构建号。以下数字只作参数示例，每次交付使用尚未用过的三个构建号。
 
@@ -20,7 +20,8 @@
 
 - 在 `artifacts/R9/` 核对构建元数据、EXE 版本及包哈希。两个 APK 用 Android Build Tools 的 `aapt2 dump badging` 和 `apksigner verify --print-certs` 核对包名、版本、最低 API 及各自的旧签名。现有 `verify-apk.ps1` 仅针对正式包，随身听包须单独核对。
 - 原生音频和许可审计用 `scripts/verify-packages.py`，显式传实际 `--round R9 --version … --build … --native-reference-round R1`，APK 与 ZIP 用 `--android-archive`、`--windows-archive` 指定，两个变体用不同报告路径。
-- 三包都核对后复制到 `output/`，按文件名核对副本哈希，然后移除与归档原包哈希相同的旧包副本。原包和报告保留于 `artifacts/R9/`。重复运行会追加或覆盖固定日志时，先保留原证据。
+- 核对 Windows ZIP 后，按[安装版命令](#windows-安装版与公开发行)生成同构建号的离线安装 EXE。核对安装程序版本，并将 EXE 纳入本批 SHA-256 清单。
+- 四包都核对后复制到 `output/`，按文件名核对副本哈希，然后移除与归档原包哈希相同的旧包副本。原包和报告保留于 `artifacts/R9/`。重复运行会追加或覆盖固定日志时，先保留原证据。
 - `install-android.ps1` 会安装、启动并读日志，执行前须有覆盖这些操作的本批授权。
 
 ## Windows 安装版与公开发行

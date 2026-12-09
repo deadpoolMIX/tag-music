@@ -18,8 +18,8 @@
 ## 交付
 
 - 每次新增功能后直接构建交付包，无需询问。由用户自行安装。
-- 每批修补交付同一源码检查点及同一产品版本的三包。Windows 便携 ZIP、Android 正式 APK（`app.tagmusic.player`）、vivo 原子随身听 APK（`com.luna.music`，使用 `-OriginPlayerTrial`）各用一个新的构建号。Android 沿用对应签名，通过覆盖安装保留用户数据。
-- 三包齐全并核对后复制到根目录 `output/`，核对副本后移除已在归档中核对过的旧包副本，`output/` 只保留本批交付包。交付时给出该目录。原包、校验值和验证记录留在 `artifacts/R9/`。后续继续使用该归档入口，无需新建阶段。保留旧证据，产物、SDK、缓存、密钥不提交 Git。
+- 每批交付同一源码检查点及同一产品版本的四包。Windows 便携 ZIP、Windows 离线安装 EXE、Android 正式 APK（`app.tagmusic.player`）和 vivo 原子随身听 APK（`com.luna.music`，使用 `-OriginPlayerTrial`）。Windows 安装版从本批便携 ZIP 生成并沿用其构建号，Windows 和两个 Android 变体各用一个新的构建号。Android 沿用对应签名，通过覆盖安装保留用户数据。
+- 四包齐全并核对后复制到根目录 `output/`，核对副本后移除已在归档中核对过的旧包副本，`output/` 只保留本批交付包。交付时给出该目录。原包、校验值和验证记录留在 `artifacts/R9/`。后续继续使用该归档入口，无需新建阶段。保留旧证据，产物、SDK、缓存、密钥不提交 Git。
 - Windows 默认由用户自行启动便携版。影响电脑或手机使用的操作须说明本批候选、操作、执行者及预期，并取得明确授权。手机需解锁时交给用户。安装、启动、切窗及代输入均适用本条。
 
 ## 交接
