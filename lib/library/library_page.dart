@@ -24,7 +24,7 @@ class LibraryPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: library,
+    listenable: Listenable.merge([library, library.homeFolderVisibilityChanges]),
     builder: (context, _) {
       final all = library.visible;
       return LibrarySearch(

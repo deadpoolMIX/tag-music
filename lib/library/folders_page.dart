@@ -56,7 +56,10 @@ class _FoldersPageState extends State<FoldersPage> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.library,
+    listenable: Listenable.merge([
+      widget.library,
+      widget.library.homeFolderVisibilityChanges,
+    ]),
     builder: (context, _) {
       final library = widget.library;
       final roots = library.roots;
@@ -83,12 +86,19 @@ class _FoldersPageState extends State<FoldersPage> {
 
       return Column(
         children: [
-          LibraryHeader(
-            menuButton: widget.menuButton,
-            heading: Text(
-              '文件夹',
-              key: const ValueKey('folders-heading'),
-              style: Theme.of(context).textTheme.titleLarge,
+          ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: kMinInteractiveDimension,
+            ),
+            child: LibraryHeader(
+              menuButton: widget.menuButton,
+              heading: Text(
+                '文件夹',
+                key: const ValueKey('folders-heading'),
+                style: Theme.of(context).textTheme.titleLarge,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ),
           Expanded(
@@ -117,6 +127,9 @@ class _FoldersPageState extends State<FoldersPage> {
                                 ),
                           builder: (context, snapshot) {
                             final name = snapshot.data ?? location;
+                            final hidden = library.isFolderHiddenOnHome(
+                              location,
+                            );
                             return ListTile(
                               leading: const Icon(Icons.folder_outlined),
                               title: Text(
@@ -129,7 +142,35 @@ class _FoldersPageState extends State<FoldersPage> {
                                     ? '${library.folderSongCount(location)} 首'
                                     : root.status,
                               ),
-                              trailing: const Icon(Icons.chevron_right),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    tooltip: hidden
+                                        ? '在歌曲页显示此文件夹'
+                                        : '从歌曲页隐藏此文件夹',
+                                    isSelected: hidden,
+                                    icon: const Icon(Icons.visibility_outlined),
+                                    selectedIcon: const Icon(
+                                      Icons.visibility_off_outlined,
+                                    ),
+                                    onPressed: () async {
+                                      final saved = await library
+                                          .toggleFolderOnHome(location);
+                                      if (!saved && context.mounted) {
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          const SnackBar(
+                                            content: Text('未能保存文件夹显示状态，请重试。'),
+                                          ),
+                                        );
+                                      }
+                                    },
+                                  ),
+                                  const Icon(Icons.chevron_right),
+                                ],
+                              ),
                               onTap: () => _showFolder((location, name)),
                             );
                           },

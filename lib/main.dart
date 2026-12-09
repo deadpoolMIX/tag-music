@@ -100,6 +100,7 @@ Future<void> main() async {
     library = LibraryController(
       LibraryDatabase(),
       playback?.documents ?? DocumentAccess(),
+      settings: store,
     );
     await library.initialize();
     playback?.resolveSong = library.resolveSong;

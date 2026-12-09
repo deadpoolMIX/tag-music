@@ -7,7 +7,13 @@ abstract interface class SettingsStore {
   Future<void> writeTheme(String value);
 }
 
-class PreferencesSettingsStore implements SettingsStore {
+abstract interface class HomeFolderVisibilityStore {
+  Future<List<String>> readHiddenHomeFolders();
+  Future<void> writeHiddenHomeFolders(List<String> folders);
+}
+
+class PreferencesSettingsStore
+    implements SettingsStore, HomeFolderVisibilityStore {
   final SharedPreferencesAsync _preferences = SharedPreferencesAsync();
 
   @override
@@ -40,6 +46,14 @@ class PreferencesSettingsStore implements SettingsStore {
 
   Future<void> writeMixWithOtherMedia(bool value) =>
       _preferences.setBool('settings.v1.mixWithOtherMedia', value);
+
+  @override
+  Future<List<String>> readHiddenHomeFolders() async =>
+      await _preferences.getStringList('settings.v1.hiddenHomeFolders') ?? [];
+
+  @override
+  Future<void> writeHiddenHomeFolders(List<String> folders) =>
+      _preferences.setStringList('settings.v1.hiddenHomeFolders', folders);
 }
 
 enum ThemeColor {

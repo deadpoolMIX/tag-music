@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 
+import '../core/settings.dart';
 import '../playback/documents.dart';
 import 'database.dart';
 import 'library_backup.dart';
@@ -48,10 +49,15 @@ class LibraryTrack {
 }
 
 class LibraryController extends ChangeNotifier {
-  LibraryController(this.db, this.documents, {FilterRepository? filterStore})
-    : tagsStore = TagRepository(db),
-      playlistsStore = PlaylistRepository(db),
-      filterStore = filterStore ?? FilterRepository(db);
+  LibraryController(
+    this.db,
+    this.documents, {
+    FilterRepository? filterStore,
+    HomeFolderVisibilityStore? settings,
+  }) : tagsStore = TagRepository(db),
+       playlistsStore = PlaylistRepository(db),
+       filterStore = filterStore ?? FilterRepository(db),
+       _settings = settings;
   final LibraryDatabase db;
   final DocumentAccess documents;
   late final scheduledBackup = ScheduledLibraryBackup(db, documents);
@@ -178,6 +184,35 @@ class LibraryController extends ChangeNotifier {
 
   Iterable<LibraryTrack> get availableTracks => _availableTracksById.values;
   Map<String, List<SongLocation>> _locationsByRoot = const {};
+  Map<String, List<String>> _missingSongIdsByRoot = const {};
+  final HomeFolderVisibilityStore? _settings;
+  final _hiddenHomeFolders = ValueNotifier<Set<String>>(const {});
+  Future<bool>? _folderVisibilityWrite;
+  Listenable get homeFolderVisibilityChanges => _hiddenHomeFolders;
+  bool isFolderHiddenOnHome(String root) =>
+      _hiddenHomeFolders.value.contains(root);
+
+  Future<bool> toggleFolderOnHome(String root) {
+    final previous = _folderVisibilityWrite;
+    return _folderVisibilityWrite = () async {
+      await previous;
+      if (_closed) return false;
+      final next = {..._hiddenHomeFolders.value};
+      if (!next.add(root)) next.remove(root);
+      try {
+        await _settings?.writeHiddenHomeFolders(next.toList());
+      } catch (error) {
+        debugPrint('保存文件夹显示状态失败：$error');
+        return false;
+      }
+      if (!_closed) {
+        _visibleCache = null;
+        _hiddenHomeFolders.value = next;
+      }
+      return true;
+    }();
+  }
+
   int folderSongCount(String root) => _locationsByRoot[root]?.length ?? 0;
 
   List<LibraryTrack> folderTracks(String root) {
@@ -232,6 +267,7 @@ class LibraryController extends ChangeNotifier {
   Future<void>? _baselineTask;
   Future<void>? _baselineCancellation;
   Future<(SavedSongFile, bool)>? _fileEditTask;
+  List<LibraryTrack>? _homeOrderCache;
   List<LibraryTrack>? _visibleCache;
 
   void _setMessage(String? value, {bool transient = false}) {
@@ -246,7 +282,25 @@ class LibraryController extends ChangeNotifier {
   }
 
   List<LibraryTrack> get visible {
-    if (_visibleCache != null) return _visibleCache!;
+    if (_visibleCache case final cached?) return cached;
+    final ordered = _homeOrderCache ??= _orderedHomeTracks();
+    final hidden = {
+      for (final root in _hiddenHomeFolders.value)
+        if (showMissing)
+          ...?_missingSongIdsByRoot[root]
+        else
+          for (final location
+              in _locationsByRoot[root] ?? const <SongLocation>[])
+            location.songId,
+    };
+    return _visibleCache = hidden.isEmpty
+        ? ordered
+        : List.unmodifiable(
+            ordered.where((track) => !hidden.contains(track.song.id)),
+          );
+  }
+
+  List<LibraryTrack> _orderedHomeTracks() {
     final needle = query.trim().toLowerCase();
     final rows =
         (showMissing
@@ -255,7 +309,7 @@ class LibraryController extends ChangeNotifier {
             .where((t) => needle.isEmpty || t.matchesSearch(needle))
             .toList();
     _sortTracks(rows, sort, descending);
-    return _visibleCache = List.unmodifiable(rows);
+    return List.unmodifiable(rows);
   }
 
   List<LibraryTrack> playedTracks({
@@ -380,11 +434,18 @@ class LibraryController extends ChangeNotifier {
     sort = order ?? sort;
     descending = reverse ?? descending;
     showMissing = missing ?? showMissing;
+    _homeOrderCache = null;
     _visibleCache = null;
     _publish();
   }
 
   Future<void> initialize() async {
+    try {
+      _hiddenHomeFolders.value =
+          (await _settings?.readHiddenHomeFolders())?.toSet() ?? const {};
+    } catch (error) {
+      debugPrint('读取文件夹显示状态失败：$error');
+    }
     // Import legacy directory bookmarks; no audio is opened at startup.
     for (final root in await documents.roots()) {
       await _addRoot(root);
@@ -802,9 +863,7 @@ class LibraryController extends ChangeNotifier {
   Future<void> reload({bool publish = true}) async {
     final nextRoots = await db.select(db.libraryRoots).get();
     final songs = await db.select(db.songs).get();
-    final locations = await (db.select(
-      db.songLocations,
-    )..where((r) => r.available.equals(true))).get();
+    final locations = await db.select(db.songLocations).get();
     final bySong = <String, String>{};
     final byRoot = <String, List<SongLocation>>{};
     final unavailableRoots = nextRoots
@@ -812,16 +871,24 @@ class LibraryController extends ChangeNotifier {
         .map((r) => r.location)
         .toSet();
     for (final row in locations) {
-      if (!unavailableRoots.contains(row.root)) {
+      if (row.available && !unavailableRoots.contains(row.root)) {
         bySong.putIfAbsent(row.songId, () => row.location);
         (byRoot[row.root] ??= []).add(row);
+      }
+    }
+    final missingByRoot = <String, List<String>>{};
+    for (final row in locations) {
+      if (!bySong.containsKey(row.songId)) {
+        (missingByRoot[row.root] ??= []).add(row.songId);
       }
     }
     final tagSnapshot = await tagsStore.load();
     final playlistSnapshot = await playlistsStore.load();
     roots = nextRoots;
     _locationsByRoot = byRoot;
+    _missingSongIdsByRoot = missingByRoot;
     tracks = [for (final song in songs) LibraryTrack(song, bySong[song.id])];
+    _homeOrderCache = null;
     _visibleCache = null;
     tags = tagSnapshot.tags;
     tagIdsBySong = tagSnapshot.bySong;
@@ -1217,9 +1284,11 @@ class LibraryController extends ChangeNotifier {
     await _relocationTask;
     await _baselineTask;
     await _filterWrites;
+    await _folderVisibilityWrite;
     await scheduledBackup.close();
     await db.close();
     _playCountRevision.dispose();
+    _hiddenHomeFolders.dispose();
     super.dispose();
   }
 }

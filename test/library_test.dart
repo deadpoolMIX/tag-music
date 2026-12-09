@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tag_music/core/settings.dart';
 import 'package:tag_music/library/database.dart';
 import 'package:tag_music/library/library_backup.dart';
 import 'package:tag_music/library/library_controller.dart';
@@ -64,18 +65,66 @@ ScannedFile entry(String name, {String? location, int? modified = 1}) =>
       modified: modified,
     );
 
+class _MemoryFolderSettings implements HomeFolderVisibilityStore {
+  List<String> hidden = [];
+  int writes = 0;
+
+  @override
+  Future<List<String>> readHiddenHomeFolders() async => hidden;
+
+  @override
+  Future<void> writeHiddenHomeFolders(List<String> folders) async {
+    hidden = folders;
+    writes++;
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late FakeDocuments access;
   late LibraryController library;
+  late _MemoryFolderSettings folderSettings;
   setUp(() {
     access = FakeDocuments();
+    folderSettings = _MemoryFolderSettings();
     library = LibraryController(
       LibraryDatabase(NativeDatabase.memory()),
       access,
+      settings: folderSettings,
     );
   });
   tearDown(() => library.shutdown());
+
+  test('hiding a folder keeps 700 songs playable without reloading or sorting the home list', () async {
+      access
+      ..files['hidden'] = [for (var i = 0; i < 700; i++) entry('track-$i')]
+      ..files['public'] = [entry('keep'), entry('track-0')];
+      await library.initialize();
+      await library.scan();
+      library.filter(order: LibrarySort.title, reverse: false);
+      final ordered = library.visible;
+    expect(ordered, hasLength(701));
+    final tagged = ordered.singleWhere(
+      (track) => track.song.identity == 'track-0',
+    );
+      final tagId = await library.createTag('保留标签');
+      await library.changeSongTags(tagId, [tagged.song.id], add: true);
+      final reads = access.reads;
+
+      expect(await library.toggleFolderOnHome('hidden'), isTrue);
+      expect(library.visible.single.song.identity, 'keep');
+      expect(folderSettings.hidden, ['hidden']);
+      expect(folderSettings.writes, 1);
+      expect(library.folderTracks('hidden'), hasLength(700));
+      expect(library.tagsForSong(tagged.song.id), {tagId});
+      expect(library.availableTracks, hasLength(701));
+      expect(library.tracks, hasLength(701));
+
+      expect(await library.toggleFolderOnHome('hidden'), isTrue);
+      expect(library.visible, same(ordered));
+      expect(folderSettings.hidden, isEmpty);
+      expect(access.reads, reads);
+  });
 
   test('editing a SAF song updates overlapping roots and preserves its identity history', () async {
     const authority = 'content://local.documents';
