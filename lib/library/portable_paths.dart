@@ -24,12 +24,14 @@ String portableRelativePath(String root, String path) =>
 /// two encodings, or two folders with the same name, can be ambiguous.
 Map<String, String> uniqueMusicMatches(
   Map<String, Set<String>> left,
-  Map<String, Set<String>> right,
-) {
+  Map<String, Set<String>> right, {
+  bool matchDigest = true,
+}) {
   Map<String, String?> index(Map<String, Set<String>> side) {
     final result = <String, String?>{};
     for (final MapEntry(key: id, value: keys) in side.entries) {
       for (final key in keys) {
+        if (!matchDigest && key.startsWith('sha256:')) continue;
         result[key] = result.containsKey(key) ? null : id;
       }
     }

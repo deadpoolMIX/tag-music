@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
+
 import 'package:flutter/gestures.dart' show DragStartBehavior, PointerEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
@@ -800,6 +802,8 @@ class _ImmersiveLyricsState extends ConsumerState<ImmersiveLyrics> {
   final _pageFocus = FocusNode(debugLabel: 'lyrics-page');
   final _lyricsFocus = FocusNode(debugLabel: 'lyrics-lines');
   bool _follow = true;
+  bool _animateResume = false;
+  Timer? _resumeFollow;
   int _pointers = 0, _followGeneration = 0;
   int _last = -2;
   Lyrics? _lyrics;
@@ -856,19 +860,35 @@ class _ImmersiveLyricsState extends ConsumerState<ImmersiveLyrics> {
     if (mounted) setState(() {});
   }
 
-  void _goCurrent() {
+  void _goCurrent({bool animate = false}) {
+    _resumeFollow?.cancel();
+    _resumeFollow = null;
     setState(() {
       _follow = true;
+      _animateResume = animate;
       _last = -2;
       _followGeneration++;
     });
   }
 
-  void _pauseFollow() {
+  void _pauseFollow({bool resume = true}) {
+    _resumeFollow?.cancel();
+    _resumeFollow = null;
+    if (resume) _scheduleFollow();
     if (!_follow) return;
     setState(() {
       _follow = false;
       _followGeneration++;
+    });
+  }
+
+  void _scheduleFollow() {
+    _resumeFollow?.cancel();
+    _resumeFollow = Timer(const Duration(seconds: 3), () {
+      if (_pointers == 0 &&
+          !(_scroll.hasClients && _scroll.position.isScrollingNotifier.value)) {
+        _goCurrent(animate: true);
+      }
     });
   }
 
@@ -877,6 +897,7 @@ class _ImmersiveLyricsState extends ConsumerState<ImmersiveLyrics> {
       _pointers = math.max(0, _pointers - 1);
       if (_pointers == 0 && _follow) _last = -2;
     });
+    if (!_follow && _resumeFollow != null) _scheduleFollow();
   }
 
   void _metrics(
@@ -908,7 +929,12 @@ class _ImmersiveLyricsState extends ConsumerState<ImmersiveLyrics> {
     _boldText = boldText;
     _last = -2;
     _followGeneration++;
-    if (changedTrack) _follow = true;
+    if (changedTrack) {
+      _resumeFollow?.cancel();
+      _resumeFollow = null;
+      _follow = true;
+      _animateResume = false;
+    }
     _offsets = [];
     _heights = [];
     var offset = 0.0;
@@ -964,12 +990,12 @@ class _ImmersiveLyricsState extends ConsumerState<ImmersiveLyrics> {
       return _lyricsStatus(lyrics);
     }
     final viewport = constraints.maxHeight;
-    final lineHeight = scaler.scale(_original.fontSize!) * _original.height!;
-    final anchor = viewport / 2 - math.min(lineHeight, viewport * .12);
+    final anchor = viewport / 2;
     final headSpace = math.max(0.0, anchor - _heights.first / 2);
     final tailSpace = math.max(0.0, viewport - anchor - _heights.last / 2);
     if (_follow && _pointers == 0 && active != _last) {
-      final reanchor = _last == -2;
+      final reanchor = _last == -2 && !_animateResume;
+      _animateResume = false;
       _last = active;
       final target = active < 0
           ? 0.0
@@ -1011,17 +1037,27 @@ class _ImmersiveLyricsState extends ConsumerState<ImmersiveLyrics> {
         ],
         stops: desktop ? const [0, .06, .84, .97] : const [0, .06, .91, 1],
       ).createShader(rect),
-      child: NotificationListener<ScrollStartNotification>(
+      child: NotificationListener<ScrollNotification>(
         onNotification: (notice) {
-          if (notice.dragDetails != null) _pauseFollow();
+          if (notice is ScrollStartNotification && notice.dragDetails != null) {
+            _pauseFollow();
+          }
+          if (notice is ScrollEndNotification &&
+              !_follow &&
+              _resumeFollow != null) {
+            _scheduleFollow();
+          }
           return false;
         },
         child: Focus(
           focusNode: _lyricsFocus,
           skipTraversal: true,
           child: Listener(
-            onPointerSignal: (_) => _pauseFollow(),
+            onPointerSignal: (event) {
+              if (event is PointerScrollEvent) _pauseFollow();
+            },
             onPointerPanZoomStart: (_) => _pauseFollow(),
+            onPointerPanZoomUpdate: (_) => _pauseFollow(),
             child: ListView.builder(
               controller: _scroll,
               padding: EdgeInsets.fromLTRB(
@@ -1063,7 +1099,7 @@ class _ImmersiveLyricsState extends ConsumerState<ImmersiveLyrics> {
                   onTap: seekEnabled ? seekLine : null,
                   // Reading another line with a screen reader is browsing, just
                   // like dragging the list. Do not pull focus back on each tick.
-                  onDidGainAccessibilityFocus: _pauseFollow,
+                  onDidGainAccessibilityFocus: () => _pauseFollow(resume: false),
                   label:
                       '${line.texts.join('，')}，${formatPosition(Duration(milliseconds: line.milliseconds))}',
                   child: ExcludeSemantics(
@@ -1263,6 +1299,8 @@ class _ImmersiveLyricsState extends ConsumerState<ImmersiveLyrics> {
         onPointerDown: (_) => _pointers++,
         onPointerUp: _releasePointer,
         onPointerCancel: _releasePointer,
+        onPointerPanZoomStart: (_) => _pointers++,
+        onPointerPanZoomEnd: _releasePointer,
         child: DefaultTextStyle.merge(
           style: TextStyle(color: widget.foreground),
           child: LayoutBuilder(builder: _lines),
@@ -1273,6 +1311,7 @@ class _ImmersiveLyricsState extends ConsumerState<ImmersiveLyrics> {
 
   @override
   void dispose() {
+    _resumeFollow?.cancel();
     FocusManager.instance.removeEarlyKeyEventHandler(_keyEvent);
     widget.playback.removeListener(_changed);
     _pageFocus.dispose();

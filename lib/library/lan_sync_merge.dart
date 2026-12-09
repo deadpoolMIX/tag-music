@@ -57,6 +57,68 @@ Map<String, Set<String>> syncTrackKeys(SyncRows tracks) => {
     },
 };
 
+SyncData scopeSyncSongs(SyncData data, Set<String> songs) => SyncData({
+  ...data.sections,
+  'tracks': {
+    for (final entry in data['tracks'].entries)
+      if (songs.contains(entry.key)) entry.key: entry.value,
+  },
+  'songTags': {
+    for (final entry in data['songTags'].entries)
+      if (songs.contains(entry.value['songId'])) entry.key: entry.value,
+  },
+  'playlists': {
+    for (final entry in data['playlists'].entries)
+      entry.key: {
+        ...entry.value,
+        'members': (entry.value['members'] as List)
+            .where(songs.contains)
+            .toList(),
+      },
+  },
+});
+
+SyncData retainLocalSyncSongs(
+  SyncData merged,
+  SyncData local,
+  Set<String> shared,
+) {
+  final result = SyncData({
+    for (final section in syncSections) section: {...merged[section]},
+  });
+  final protectedTags = <String>{};
+  for (final entry in local['songTags'].entries) {
+    if (shared.contains(entry.value['songId'])) continue;
+    result['songTags'][entry.key] = entry.value;
+    final tag = entry.value['tagId'] as String;
+    protectedTags.add(tag);
+    result['tags'][tag] = local['tags'][tag]!;
+  }
+  final protectedPlaylists = <String>{};
+  for (final entry in local['playlists'].entries) {
+    final oldOrder = (entry.value['members'] as List).cast<String>();
+    if (oldOrder.every(shared.contains)) continue;
+    protectedPlaylists.add(entry.key);
+    final newOrder =
+        (merged['playlists'][entry.key]?['members'] as List? ?? []).iterator;
+    final members = <String>[];
+    for (final song in oldOrder) {
+      if (!shared.contains(song)) {
+        members.add(song);
+      } else if (newOrder.moveNext()) {
+        members.add(newOrder.current as String);
+      }
+    }
+    while (newOrder.moveNext()) {
+      members.add(newOrder.current as String);
+    }
+    result['playlists'][entry.key] = {...entry.value, 'members': members};
+  }
+  _keepUniqueNames(result['tags'], protected: protectedTags);
+  _keepUniqueNames(result['playlists'], protected: protectedPlaylists);
+  return result;
+}
+
 SyncData remapSyncData(
   SyncData data, {
   Map<String, String> songs = const {},
@@ -246,25 +308,26 @@ int? _latestTagAddition(SyncRow? first, SyncRow? second) {
     });
   }
   for (final section in ['tags', 'playlists']) {
-    final names = <String>{};
-    final ordered = result[section].keys.toList()..sort();
-    for (final id in ordered) {
-      final row = result[section][id]!;
-      final name = row['name'] as String;
-      var display = name;
-      var suffix = 2;
-      while (!names.add(display.toLowerCase())) {
-        display = '$name（$suffix）';
-        suffix++;
-      }
-      if (display != name) {
-        result[section][id] = {
-          ...row,
-          'name': display,
-          'nameKey': display.toLowerCase(),
-        };
-      }
-    }
+    _keepUniqueNames(result[section]);
   }
   return (data: result, conflicts: conflicts);
+}
+
+void _keepUniqueNames(SyncRows rows, {Set<String> protected = const {}}) {
+  final names = {for (final id in protected) rows[id]!['nameKey'] as String};
+  final ordered = rows.keys.where((id) => !protected.contains(id)).toList()
+    ..sort();
+  for (final id in ordered) {
+    final row = rows[id]!;
+    final name = row['name'] as String;
+    var display = name;
+    var suffix = 2;
+    while (!names.add(display.toLowerCase())) {
+      display = '$name（$suffix）';
+      suffix++;
+    }
+    if (display != name) {
+      rows[id] = {...row, 'name': display, 'nameKey': display.toLowerCase()};
+    }
+  }
 }

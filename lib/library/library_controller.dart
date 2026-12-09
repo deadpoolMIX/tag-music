@@ -177,6 +177,19 @@ class LibraryController extends ChangeNotifier {
   }
 
   Iterable<LibraryTrack> get availableTracks => _availableTracksById.values;
+  Map<String, List<SongLocation>> _locationsByRoot = const {};
+  int folderSongCount(String root) => _locationsByRoot[root]?.length ?? 0;
+
+  List<LibraryTrack> folderTracks(String root) {
+    final byId = _availableTracksById;
+    final rows = [
+      for (final location in _locationsByRoot[root] ?? const <SongLocation>[])
+        LibraryTrack(byId[location.songId]!.song, location.location),
+    ];
+    _sortTracks(rows, sort, descending);
+    return rows;
+  }
+
   List<LibraryRoot> roots = [];
   List<Tag> tags = [];
   Map<String, Set<String>> tagIdsBySong = {};
@@ -793,6 +806,7 @@ class LibraryController extends ChangeNotifier {
       db.songLocations,
     )..where((r) => r.available.equals(true))).get();
     final bySong = <String, String>{};
+    final byRoot = <String, List<SongLocation>>{};
     final unavailableRoots = nextRoots
         .where((r) => !r.accessible)
         .map((r) => r.location)
@@ -800,11 +814,13 @@ class LibraryController extends ChangeNotifier {
     for (final row in locations) {
       if (!unavailableRoots.contains(row.root)) {
         bySong.putIfAbsent(row.songId, () => row.location);
+        (byRoot[row.root] ??= []).add(row);
       }
     }
     final tagSnapshot = await tagsStore.load();
     final playlistSnapshot = await playlistsStore.load();
     roots = nextRoots;
+    _locationsByRoot = byRoot;
     tracks = [for (final song in songs) LibraryTrack(song, bySong[song.id])];
     _visibleCache = null;
     tags = tagSnapshot.tags;

@@ -38,15 +38,18 @@ class SongGroupHeader extends StatelessWidget {
     required this.name,
     required this.tracks,
     required this.playback,
+    this.backButton,
     super.key,
   });
 
   final String name;
   final List<LibraryTrack> tracks;
   final PlaybackController? playback;
+  final Widget? backButton;
 
   @override
   Widget build(BuildContext context) => LibraryHeader(
+    menuButton: backButton,
     heading: MarqueeTitle(
       text: name,
       style: Theme.of(context).textTheme.titleLarge!,

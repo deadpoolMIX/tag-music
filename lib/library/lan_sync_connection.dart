@@ -139,6 +139,7 @@ class LanSyncReceiver {
       }
       ownsTransfer = _transferring = true;
       final reply = await transfer(request);
+      ownsTransfer = _transferring = false;
       await link.sendJson(reply, challenge, direction: 1);
       await socket.close().timeout(const Duration(seconds: 8));
     } catch (_) {

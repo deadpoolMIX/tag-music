@@ -8,7 +8,7 @@ import 'lan_sync_store.dart';
 import 'library_controller.dart';
 import 'portable_paths.dart';
 
-const _version = 1;
+const _version = 2;
 
 class LanSyncService {
   LanSyncService(this.library, this.readSettings, this.writeSettings)
@@ -21,12 +21,13 @@ class LanSyncService {
 
   Future<LanSyncReceiver> listen(
     Future<bool?> Function(Set<String>) resolve,
-    void Function(int pending) received,
+    void Function(int songs) received,
   ) async {
     final key = await store.read('lan-key') ?? LanEndpoint.newKey();
     await store.write('lan-key', key);
     return LanSyncReceiver.open(base64Url.decode(key), (request) async {
       try {
+        _checkVersion(request);
         return await library.syncLibrary(
           () => _accept(request, resolve, received),
         );
@@ -43,70 +44,74 @@ class LanSyncService {
   Future<SyncRow> _accept(
     SyncRow request,
     Future<bool?> Function(Set<String>) resolve,
-    void Function(int pending) received,
+    void Function(int songs) received,
   ) async {
-    if (request['version'] != _version) {
-      throw const FormatException('手机和电脑的同步版本不一致。');
+    final folders = (request['folders'] as List).cast<String>().toSet();
+    if (request['scope'] != true) {
+      await store.applyPendingSettings(writeSettings);
     }
+    final before = await store.snapshot(readSettings());
+    final sharedFolders = before.folders.intersection(folders);
+    final inventory = before.inventory(sharedFolders);
+    if (request['scope'] == true) {
+      return {
+        'version': _version,
+        'folders': sharedFolders.toList(),
+        'inventory': inventory,
+      };
+    }
+
     final device = request['device'] as String;
     if (device.length != 36) throw const FormatException('设备标识无效。');
-    final peer = 'phone:$device';
-    await store.applyPendingSettings(writeSettings);
-    final before = await store.snapshot(peer, readSettings());
-    final incoming = SyncData.decode(request['data'] as SyncRow);
-    final base = SyncData.decode(request['base'] as SyncRow);
-    final here = before.current;
-
-    final trackIds =
-        uniqueMusicMatches(
-          syncTrackKeys(incoming['tracks']),
-          syncTrackKeys(here['tracks']),
-        )..removeWhere(
-          (from, to) =>
-              from == to ||
-              here['tracks'].containsKey(from) ||
-              incoming['tracks'].containsKey(to) ||
-              base['tracks'].containsKey(from),
-        );
-    Map<String, String> equivalentNames(String section, {bool kind = false}) {
-      String key(SyncRow row) => '${kind ? row['kind'] : ''}:${row['nameKey']}';
-      final exact = {
-        for (final entry in here[section].entries) key(entry.value): entry.key,
-      };
-      return {
-        for (final entry in incoming[section].entries)
-          if (!base[section].containsKey(entry.key) &&
-              !here[section].containsKey(entry.key))
-            if (exact[key(entry.value)] case final id?
-                when !incoming[section].containsKey(id))
-              entry.key: id,
-      };
+    final remoteInventory = (request['inventory'] as SyncRow)
+        .cast<String, SyncRow>();
+    final matches = _matchSongs(remoteInventory, inventory);
+    if (sharedFolders.length != folders.length ||
+        syncJson(matches) != syncJson(request['matches'])) {
+      throw const FormatException('共有目录的歌曲在同步期间发生变化，请重新同步。');
+    }
+    if (matches.isEmpty) {
+      received(0);
+      return {'version': _version};
     }
 
+    final peer = 'phone:$device';
+    final songs = matches.values.toSet();
+    final here = _songData(before.current, songs);
+    final incoming = _songData(
+      SyncData.decode(request['data'] as SyncRow),
+      matches.keys.toSet(),
+    );
+    final base = _songData(SyncData.decode(request['base'] as SyncRow), songs);
+    final tags = _equivalentNames('tags', base, here, incoming);
+    final playlists = _equivalentNames('playlists', base, here, incoming);
     final there = remapSyncData(
       incoming,
-      songs: trackIds,
-      tags: equivalentNames('tags'),
-      playlists: equivalentNames('playlists', kind: true),
+      songs: matches,
+      tags: tags,
+      playlists: playlists,
     );
+
     var merged = mergeSyncData(base, here, there, preferPhone: false);
     if (merged.conflicts.isNotEmpty) {
       final choice = await resolve(merged.conflicts);
       if (choice == null) return {'error': '本次同步已在电脑上取消。'};
       if (choice) merged = mergeSyncData(base, here, there, preferPhone: true);
     }
-    final pending = await store.apply(
+    await store.apply(
       peer: peer,
       before: before,
-      after: merged.data,
+      merged: merged.data,
+      shared: songs,
       settings: readSettings(),
     );
     await store.applyPendingSettings(writeSettings);
-    received(pending);
+    received(matches.length);
     return {
       'version': _version,
       'data': merged.data.sections,
-      'tracks': trackIds,
+      'tags': tags,
+      'playlists': playlists,
     };
   }
 
@@ -116,28 +121,88 @@ class LanSyncService {
     await store.applyPendingSettings(writeSettings);
     final device = await store.read('lan-device') ?? const Uuid().v4();
     await store.write('lan-device', device);
-    final before = await store.snapshot(peer, readSettings());
+    final before = await store.snapshot(readSettings());
+    final scope = await endpoint.exchange({
+      'version': _version,
+      'scope': true,
+      'folders': before.folders.toList(),
+    });
+    _checkReply(scope);
+    final folders = (scope['folders'] as List).cast<String>().toSet();
+    final inventory = before.inventory(folders);
+    final matches = _matchSongs(
+      inventory,
+      (scope['inventory'] as SyncRow).cast<String, SyncRow>(),
+    );
+    final songs = matches.keys.toSet();
+    final base = await store.readBase(peer);
     final reply = await endpoint.exchange({
       'version': _version,
+      'folders': folders.toList(),
       'device': device,
-      'data': before.current.sections,
-      'base': before.base.sections,
+      'inventory': inventory,
+      'matches': matches,
+      if (songs.isNotEmpty) ...{
+        'data': _songData(before.current, songs).sections,
+        'base': _songData(base, matches.values.toSet()).sections,
+      },
     });
-    if (reply['error'] case final String error) throw FormatException(error);
-    if (reply['version'] != _version) {
-      throw const FormatException('手机和电脑的同步版本不一致。');
+    _checkReply(reply);
+    if (songs.isNotEmpty) {
+      await store.apply(
+        peer: peer,
+        before: before,
+        merged: SyncData.decode(reply['data'] as SyncRow),
+        shared: songs,
+        settings: readSettings(),
+        songs: matches.map((phone, computer) => MapEntry(computer, phone)),
+        tags: (reply['tags'] as SyncRow).cast<String, String>(),
+        playlists: (reply['playlists'] as SyncRow).cast<String, String>(),
+      );
+      await store.applyPendingSettings(writeSettings);
     }
-    final after = SyncData.decode(reply['data'] as SyncRow);
-    final tracks = (reply['tracks'] as SyncRow).cast<String, String>();
-    final count = await store.apply(
-      peer: peer,
-      before: before,
-      after: after,
-      settings: readSettings(),
-      remapped: tracks,
-    );
-    await store.applyPendingSettings(writeSettings);
     await store.write('lan-endpoint', endpoint.code);
-    return count;
+    return matches.length;
   });
+}
+
+void _checkVersion(SyncRow message) {
+  if (message['version'] != _version) {
+    throw const FormatException('手机和电脑的同步版本不一致，请将两端都更新到当前版本。');
+  }
+}
+
+void _checkReply(SyncRow reply) {
+  if (reply['error'] case final String error) throw FormatException(error);
+  _checkVersion(reply);
+}
+
+SyncData _songData(SyncData data, Set<String> songs) =>
+    scopeSyncSongs(data, songs)..['tracks'].clear();
+
+Map<String, String> _matchSongs(SyncRows phone, SyncRows computer) =>
+    uniqueMusicMatches(
+      syncTrackKeys(phone),
+      syncTrackKeys(computer),
+      matchDigest: false,
+    );
+
+Map<String, String> _equivalentNames(
+  String section,
+  SyncData base,
+  SyncData here,
+  SyncData incoming,
+) {
+  String key(SyncRow row) => '${row['kind'] ?? ''}:${row['nameKey']}';
+  final exact = {
+    for (final entry in here[section].entries) key(entry.value): entry.key,
+  };
+  return {
+    for (final entry in incoming[section].entries)
+      if (!base[section].containsKey(entry.key) &&
+          !here[section].containsKey(entry.key))
+        if (exact[key(entry.value)] case final id?
+            when !incoming[section].containsKey(id))
+          entry.key: id,
+  };
 }

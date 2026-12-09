@@ -8,6 +8,7 @@ import 'package:tag_music/core/settings.dart';
 import 'package:tag_music/library/database.dart';
 import 'package:tag_music/library/filter_page.dart';
 import 'package:tag_music/library/filter_rule.dart';
+import 'package:tag_music/library/folders_page.dart';
 import 'package:tag_music/library/library_controller.dart';
 import 'package:tag_music/library/library_page.dart';
 import 'package:tag_music/library/play_counts_page.dart';
@@ -21,14 +22,15 @@ import 'queue_playback_test.dart' show QueuePlayer;
 import 'settings_test.dart' show MemorySettings;
 
 const _targets = [
-  (AppDestination.songs, '歌曲'),
-  (AppDestination.playCounts, '播放次数'),
-  (AppDestination.filter, '筛选'),
-  (AppDestination.playlists, '歌单'),
-  (AppDestination.albums, '专辑'),
-  (AppDestination.artists, '歌手'),
-  (AppDestination.tags, '标签'),
   (AppDestination.songEditor, '编辑歌曲'),
+  (AppDestination.playCounts, '播放次数'),
+  (AppDestination.albums, '专辑'),
+  (AppDestination.tags, '标签'),
+  (AppDestination.artists, '歌手'),
+  (AppDestination.playlists, '歌单'),
+  (AppDestination.filter, '筛选'),
+  (AppDestination.folders, '文件夹'),
+  (AppDestination.songs, '歌曲'),
   (AppDestination.settings, '设置'),
 ];
 const _query = 'synthetic-kept';
@@ -138,6 +140,10 @@ void _expectDestination(WidgetTester tester, AppDestination destination) {
   expect(_branch(destination), findsOneWidget);
   final (Type? page, Finder content) = switch (destination) {
     AppDestination.songs => (LibraryPage, find.text('歌曲 synthetic-kept.mp3')),
+    AppDestination.folders => (
+      FoldersPage,
+      find.byKey(const ValueKey('folders-heading')),
+    ),
     AppDestination.playCounts => (PlayCountsPage, find.byTooltip('歌曲排序')),
     AppDestination.filter => (
       FilterPage,
@@ -317,7 +323,10 @@ void main() {
       '$platform $screen orders and clicks every navigation destination',
       (tester) => _withApp(tester, screen, (_) async {
         _expectDestination(tester, AppDestination.songs);
-        for (final target in [..._targets.skip(1), _targets.first]) {
+        for (final target in [
+          ..._targets.where((target) => target.$1 != AppDestination.songs),
+          (AppDestination.songs, '歌曲'),
+        ]) {
           final activeIndex = tester.widget<IndexedStack>(_shellStack()).index;
           expect(activeIndex, isNot(target.$1.index));
           await _openNavigation(tester, platform);

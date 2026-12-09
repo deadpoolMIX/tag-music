@@ -27,6 +27,7 @@ import 'playback/playback_controller.dart';
 import 'library/library_controller.dart';
 import 'library/tags_page.dart';
 import 'library/group_pages.dart';
+import 'library/folders_page.dart';
 import 'library/library_header.dart';
 import 'library/song_editor_page.dart';
 import 'library/song_selection.dart';
@@ -342,6 +343,7 @@ enum AppDestination {
   artists,
   playlists,
   filter,
+  folders,
   songs,
   settings,
 }
@@ -354,6 +356,7 @@ const _destinations = [
   (Icons.person_outline, '歌手'),
   (Icons.queue_music_outlined, '歌单'),
   (Icons.filter_alt_outlined, '筛选'),
+  (Icons.folder_outlined, '文件夹'),
   (Icons.library_music_outlined, '歌曲'),
   (Icons.settings_outlined, '设置'),
 ];
@@ -540,6 +543,14 @@ class _AppShellState extends ConsumerState<AppShell>
                   library == null || playback == null
                       ? unavailable()
                       : LibraryPage(
+                          library: library,
+                          playback: playback,
+                          menuButton: menuButton,
+                        ),
+                AppDestination.folders =>
+                  library == null || playback == null
+                      ? unavailable()
+                      : FoldersPage(
                           library: library,
                           playback: playback,
                           menuButton: menuButton,

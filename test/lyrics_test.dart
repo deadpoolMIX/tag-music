@@ -82,6 +82,46 @@ void main() {
     expect(find.text('翻译'), findsOneWidget);
   });
 
+  testWidgets('lyric browsing resumes after three idle seconds', (
+    tester,
+  ) async {
+    final playback = _LyricsPlayback();
+    addTearDown(playback.dispose);
+    playback.lyrics.value = parseLyrics(
+      bytes([for (var i = 1; i <= 45; i++) '[00:$i]歌词第$i行'].join('\n')),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: ImmersiveLyrics(playback: playback, foreground: Colors.black),
+          ),
+        ),
+      ),
+    );
+    playback.emit(
+      playback.player.state.copyWith(position: const Duration(seconds: 4)),
+    );
+    await tester.pumpAndSettle();
+    final list = find.byType(ListView);
+    await tester.drag(list, const Offset(0, -420));
+    await tester.pumpAndSettle();
+    final scroll = tester.widget<ListView>(list).controller!;
+    final browsing = scroll.offset;
+    await tester.pump(const Duration(seconds: 2));
+    expect(scroll.offset, browsing);
+
+    playback.emit(
+      playback.player.state.copyWith(position: const Duration(seconds: 6)),
+    );
+    await tester.pump(const Duration(milliseconds: 1100));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getCenter(find.text('歌词第6行')).dy,
+      closeTo(tester.getCenter(list).dy, 1),
+    );
+  });
+
   test('LRC groups bilingual and extra lines, sorts multiple stamps and applies final offset', () {
     final lyrics = parseLyrics(
       bytes(

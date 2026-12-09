@@ -95,8 +95,9 @@ class _LanSyncDialogState extends ConsumerState<_LanSyncDialog> {
     }
   }
 
-  String _completed(int pending) =>
-      pending == 0 ? '同步完成。' : '同步完成。$pending 首歌曲尚未在本机匹配，已保留标签和歌单关系。';
+  String _completed(int songs) => songs == 0
+      ? '共有目录中没有能匹配的歌曲。'
+      : '同步完成，已匹配 $songs 首歌曲。';
 
   Future<void> _start() => _run(() async {
     final receiver = await _service.listen(_resolve, (count) {
@@ -155,7 +156,7 @@ class _LanSyncDialogState extends ConsumerState<_LanSyncDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('两端接入同一 Wi‑Fi。同步标签、收藏、歌单、筛选和主题设置。'),
+                const Text('两端接入同一 Wi‑Fi。只同步共有文件夹中能配对的歌曲标签、收藏和歌单关系。音乐文件夹需同名，筛选和主题也会同步。'),
                 const SizedBox(height: 12),
                 if (_phone)
                   TextField(
